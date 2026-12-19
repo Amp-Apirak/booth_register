@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const apiBase = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:3005";
   try {
     const res = await fetch(`${apiBase}/api/v1/settings`, {
-      cache: "no-store",
+      next: { revalidate: 30 },
       signal: AbortSignal.timeout(1500),
     });
     if (res.ok) {

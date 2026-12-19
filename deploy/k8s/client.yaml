@@ -29,6 +29,8 @@ spec:
         - name: client
           image: localhost/booth-client:${TAG}
           imagePullPolicy: IfNotPresent
+          env:
+            - { name: INTERNAL_API_URL, value: "http://booth-server:3005" }
           ports:
             - containerPort: 3000
           readinessProbe:
