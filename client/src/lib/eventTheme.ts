@@ -17,7 +17,21 @@ export type ThemePresetKey =
   | 'coffee'
   | 'monochrome'
   | 'custom';
-export type HomeCardStyle = 'holo' | 'glass' | 'bib' | 'poster' | 'neon' | 'minimal' | 'badge' | 'split' | 'floating' | 'ticketStub';
+export type HomeCardStyle =
+  | 'holo'
+  | 'cube3d'
+  | 'prism3d'
+  | 'metallic3d'
+  | 'radar3d'
+  | 'glass'
+  | 'bib'
+  | 'poster'
+  | 'neon'
+  | 'minimal'
+  | 'badge'
+  | 'split'
+  | 'floating'
+  | 'ticketStub';
 export type HomeBgPattern = 'aurora' | 'grid' | 'waves' | 'dots' | 'mesh' | 'spotlight' | 'stripes' | 'hexagon' | 'bokeh' | 'photo';
 export type FooterStyle = 'glass' | 'gradient' | 'minimal' | 'bordered' | 'card' | 'dark' | 'compact' | 'image';
 export type RegistrationLayout = 'classic' | 'split' | 'cover' | 'wizard';

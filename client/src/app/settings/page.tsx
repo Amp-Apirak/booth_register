@@ -677,7 +677,7 @@ function SettingsContent() {
                       onChange={(e) => setThemeField('home_card_style', e.target.value as HomeCardStyle)}
                       className="w-full bg-surface/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/60"
                     >
-                      {(['holo', 'glass', 'bib', 'poster', 'neon', 'minimal', 'badge', 'split', 'floating', 'ticketStub'] as const).map((cs) => (
+                      {(['holo', 'cube3d', 'prism3d', 'metallic3d', 'radar3d', 'glass', 'bib', 'poster', 'neon', 'minimal', 'badge', 'split', 'floating', 'ticketStub'] as const).map((cs) => (
                         <option key={cs} value={cs}>{t.settings.theme.cardStyles[cs]}</option>
                       ))}
                     </select>
@@ -878,7 +878,30 @@ function SettingsContent() {
                         </span>
                       </div>
                       <div className="sm:col-span-6 flex justify-center">
-                        {card === 'poster' ? (
+                        {card === 'cube3d' || card === 'prism3d' || card === 'metallic3d' || card === 'radar3d' ? (
+                          <div
+                            className="w-full h-40 rounded-2xl border p-4 flex flex-col justify-between relative overflow-hidden shadow-xl animate-pulse"
+                            style={{
+                              background:
+                                card === 'prism3d'
+                                  ? `linear-gradient(135deg, rgba(255,255,255,0.22), ${p.c1}66, ${p.c3}55)`
+                                  : card === 'metallic3d'
+                                  ? `linear-gradient(135deg, #1e293b, ${p.c1}aa, #0f172a)`
+                                  : card === 'radar3d'
+                                  ? `linear-gradient(135deg, rgba(6,182,212,0.35), #0f172a, ${p.c1}55)`
+                                  : `linear-gradient(135deg, ${p.c1}99, ${p.c2}77, #0f172a)`,
+                              borderColor: card === 'metallic3d' ? 'rgba(251,191,36,0.6)' : 'rgba(103,232,249,0.5)',
+                            }}
+                          >
+                            {themeInfo.home_hero_image && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={themeInfo.home_hero_image} alt="" className="absolute inset-0 w-full h-full object-cover opacity-25" />
+                            )}
+                            <span className="relative text-[10px] font-mono font-bold text-cyan-200">{t.settings.theme.cardStyles[card]}</span>
+                            <span className="relative text-base font-black truncate">{name}</span>
+                            <span className="relative text-[11px] opacity-90">3D ANIMATED · LIVE TILT</span>
+                          </div>
+                        ) : card === 'poster' ? (
                           <div className="w-full h-40 rounded-2xl overflow-hidden border border-white/25 flex items-center justify-center text-center shadow-xl" style={{ background: p.ctaGradient }}>
                             {themeInfo.home_hero_image ? (
                               // eslint-disable-next-line @next/next/no-img-element
@@ -968,8 +991,28 @@ function SettingsContent() {
 
                   {/* Full-width Footer Preview */}
                   <div
-                    className="relative px-5 py-4 border-t border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2 overflow-hidden"
-                    style={footerMode === 'gradient' ? { background: p.ctaGradient } : { background: footerMode === 'minimal' ? '#090d16' : 'rgba(255,255,255,0.08)' }}
+                    className={`relative px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 overflow-hidden ${
+                      footerMode === 'card'
+                        ? 'm-3 rounded-2xl border border-white/20 bg-white/10 shadow-lg'
+                        : footerMode === 'bordered'
+                        ? 'border-t-4 border-transparent bg-slate-900/90'
+                        : footerMode === 'dark'
+                        ? 'border-t border-white/15 bg-slate-950'
+                        : footerMode === 'compact'
+                        ? 'border-t border-white/10 bg-white/5 py-2.5'
+                        : 'border-t border-white/15'
+                    }`}
+                    style={
+                      footerMode === 'gradient'
+                        ? { background: p.ctaGradient }
+                        : footerMode === 'bordered'
+                        ? { borderTopColor: p.c1 }
+                        : footerMode === 'minimal'
+                        ? { background: '#090d16' }
+                        : footerMode === 'glass'
+                        ? { background: 'rgba(255,255,255,0.08)' }
+                        : undefined
+                    }
                   >
                     {footerMode === 'image' && themeInfo.footer_bg_image && (
                       // eslint-disable-next-line @next/next/no-img-element
