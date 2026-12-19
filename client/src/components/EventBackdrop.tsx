@@ -38,6 +38,31 @@ export default function EventBackdrop({ paused, viewport = false, subtle = false
           }}
         />
       )}
+      {pattern === 'dots' && (
+        <div
+          className="absolute inset-0 opacity-30"
+          style={{
+            backgroundImage: `radial-gradient(${palette.c3}66 1.5px, transparent 1.5px)`,
+            backgroundSize: '28px 28px',
+          }}
+        />
+      )}
+      {pattern === 'mesh' && (
+        <div
+          className="absolute inset-0 opacity-35"
+          style={{
+            backgroundImage: `linear-gradient(125deg, ${palette.c1}44 0%, transparent 45%, ${palette.c2}44 75%, ${palette.c3}33 100%)`,
+          }}
+        />
+      )}
+      {pattern === 'spotlight' && (
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `radial-gradient(ellipse 70% 50% at 50% 0%, ${palette.c1}55, ${palette.c2}22 48%, transparent 78%)`,
+          }}
+        />
+      )}
       <div className={`${styles.aurora} ${styles.indigo}`} style={{ background: `radial-gradient(circle, ${palette.c1}55, transparent 68%)` }} />
       <div className={`${styles.aurora} ${styles.cyan}`} style={{ background: `radial-gradient(circle, ${palette.c3}4d, transparent 68%)` }} />
       <div className={`${styles.aurora} ${styles.violet}`} style={{ background: `radial-gradient(circle, ${palette.c2}50, transparent 68%)` }} />

@@ -55,14 +55,23 @@ export default function SiteFooter() {
 
   return (
     <footer
-      className={`relative mt-12 border-t border-white/10 overflow-hidden ${footerStyle === 'minimal' ? 'bg-surface/95' : 'bg-surface/70 backdrop-blur-xl'}`}
+      className={`relative mt-12 overflow-hidden ${
+        footerStyle === 'card'
+          ? 'mx-4 sm:mx-8 mb-6 rounded-3xl border border-white/15 bg-surface/80 backdrop-blur-xl shadow-2xl'
+          : footerStyle === 'bordered'
+          ? 'border-t-2 border-transparent bg-surface/85 backdrop-blur-xl'
+          : `border-t border-white/10 ${footerStyle === 'minimal' ? 'bg-surface/95' : 'bg-surface/70 backdrop-blur-xl'}`
+      }`}
       style={footerStyle === 'gradient' ? { background: palette.softGradient } : undefined}
     >
       {footerStyle === 'image' && footerBg && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={footerBg} alt="" className="absolute inset-0 w-full h-full object-cover opacity-45 pointer-events-none" />
       )}
-      <div className="absolute inset-x-0 top-0 h-px" style={{ background: palette.ctaGradient }} />
+      <div
+        className={`absolute inset-x-0 top-0 ${footerStyle === 'bordered' ? 'h-1' : 'h-px'}`}
+        style={{ background: palette.ctaGradient }}
+      />
       <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1.2fr] gap-10">
         {/* Event */}
         <div>

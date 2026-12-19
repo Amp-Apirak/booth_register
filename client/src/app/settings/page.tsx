@@ -839,6 +839,15 @@ function SettingsContent() {
                     {bgPat === 'waves' && (
                       <div className="absolute inset-0 opacity-25 pointer-events-none" style={{ backgroundImage: `repeating-radial-gradient(circle at 80% 20%, transparent 0, transparent 26px, ${p.c2}44 27px, transparent 30px)` }} />
                     )}
+                    {bgPat === 'dots' && (
+                      <div className="absolute inset-0 opacity-30 pointer-events-none" style={{ backgroundImage: `radial-gradient(${p.c3}77 1.5px, transparent 1.5px)`, backgroundSize: '18px 18px' }} />
+                    )}
+                    {bgPat === 'mesh' && (
+                      <div className="absolute inset-0 opacity-35 pointer-events-none" style={{ backgroundImage: `linear-gradient(125deg, ${p.c1}55 0%, transparent 45%, ${p.c2}55 75%, ${p.c3}44 100%)` }} />
+                    )}
+                    {bgPat === 'spotlight' && (
+                      <div className="absolute inset-0 pointer-events-none" style={{ background: `radial-gradient(ellipse 75% 55% at 50% 0%, ${p.c1}66, ${p.c2}28 50%, transparent 80%)` }} />
+                    )}
 
                     <div className="relative z-10 flex items-center justify-between text-xs font-mono opacity-85">
                       <span className="flex items-center gap-2">
@@ -877,6 +886,28 @@ function SettingsContent() {
                               <img src={themeInfo.home_hero_image} alt="" className="w-full h-14 object-cover" />
                             )}
                             <div className="text-3xl font-black font-mono py-3">A-0128</div>
+                          </div>
+                        ) : card === 'neon' ? (
+                          <div className="w-full h-40 rounded-2xl p-[2px] shadow-xl" style={{ background: p.ctaGradient }}>
+                            <div className="w-full h-full rounded-[14px] bg-slate-950/95 p-4 flex flex-col justify-between relative overflow-hidden">
+                              <span className="text-[10px] font-mono font-bold text-cyan-300">NEON PASS</span>
+                              <span className="text-base font-black truncate">{name}</span>
+                              <span className="text-[11px] text-cyan-300">CYBER ACCESS</span>
+                            </div>
+                          </div>
+                        ) : card === 'minimal' ? (
+                          <div className="w-full h-40 rounded-2xl bg-white text-slate-900 overflow-hidden border border-slate-200 flex flex-col justify-between shadow-xl">
+                            <div className="h-2 w-full" style={{ background: p.ctaGradient }} />
+                            <div className="p-4 flex-1 flex flex-col justify-between">
+                              <span className="text-[10px] font-mono font-bold text-slate-400">MINIMAL PASS</span>
+                              <span className="text-base font-black truncate">{name}</span>
+                              <span className="text-[11px] text-slate-500">DIGITAL INVITATION</span>
+                            </div>
+                          </div>
+                        ) : card === 'badge' ? (
+                          <div className="w-full h-40 rounded-2xl bg-slate-900 border border-white/25 overflow-hidden flex flex-col justify-between shadow-xl">
+                            <div className="px-3 py-2 text-center text-xs font-black truncate" style={{ background: p.ctaGradient }}>{name}</div>
+                            <div className="p-3 text-center text-[11px] font-mono text-slate-300">VIP LANYARD PASS</div>
                           </div>
                         ) : card === 'glass' ? (
                           <div className="w-full h-40 rounded-2xl border border-white/30 bg-white/10 backdrop-blur-md p-4 flex flex-col justify-between relative overflow-hidden shadow-xl">

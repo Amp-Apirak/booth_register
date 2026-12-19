@@ -1,9 +1,20 @@
 import type { SystemSettings } from './api';
 
-export type ThemePresetKey = 'tech' | 'running' | 'gala' | 'eco' | 'pastel' | 'custom';
-export type HomeCardStyle = 'holo' | 'glass' | 'bib' | 'poster';
-export type HomeBgPattern = 'aurora' | 'grid' | 'waves' | 'photo';
-export type FooterStyle = 'glass' | 'gradient' | 'minimal' | 'image';
+export type ThemePresetKey =
+  | 'tech'
+  | 'running'
+  | 'gala'
+  | 'eco'
+  | 'pastel'
+  | 'ocean'
+  | 'sakura'
+  | 'midnight'
+  | 'corporate'
+  | 'health'
+  | 'custom';
+export type HomeCardStyle = 'holo' | 'glass' | 'bib' | 'poster' | 'neon' | 'minimal' | 'badge';
+export type HomeBgPattern = 'aurora' | 'grid' | 'waves' | 'dots' | 'mesh' | 'spotlight' | 'photo';
+export type FooterStyle = 'glass' | 'gradient' | 'minimal' | 'bordered' | 'card' | 'image';
 export type RegistrationLayout = 'classic' | 'split' | 'cover' | 'wizard';
 
 export const THEME_PRESETS: Record<Exclude<ThemePresetKey, 'custom'>, {
@@ -17,6 +28,11 @@ export const THEME_PRESETS: Record<Exclude<ThemePresetKey, 'custom'>, {
   gala: { c1: '#d97706', c2: '#f59e0b', c3: '#78350f', toneCount: '2' },
   eco: { c1: '#10b981', c2: '#06b6d4', c3: '#3b82f6', toneCount: '3' },
   pastel: { c1: '#ec4899', c2: '#a855f7', c3: '#38bdf8', toneCount: '3' },
+  ocean: { c1: '#0284c7', c2: '#0ea5e9', c3: '#2dd4bf', toneCount: '3' },
+  sakura: { c1: '#f43f5e', c2: '#fb7185', c3: '#fda4af', toneCount: '2' },
+  midnight: { c1: '#7c3aed', c2: '#db2777', c3: '#f59e0b', toneCount: '3' },
+  corporate: { c1: '#1d4ed8', c2: '#0f766e', c3: '#38bdf8', toneCount: '2' },
+  health: { c1: '#0d9488', c2: '#38bdf8', c3: '#34d399', toneCount: '3' },
 };
 
 const HEX_RE = /^#[0-9a-f]{6}$/i;

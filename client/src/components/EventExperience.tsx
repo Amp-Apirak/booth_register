@@ -82,6 +82,95 @@ function EventSculpture({ name, settings, date, location }: { name: string; sett
     );
   }
 
+  if (cardStyle === 'neon') {
+    return (
+      <div className={styles.scene} aria-hidden="true">
+        <div className={styles.sceneGlow} style={{ background: `radial-gradient(circle, ${palette.c3}44, transparent 70%)` }} />
+        <div
+          className="relative z-10 w-full max-w-[400px] rounded-3xl p-[2px] shadow-[0_0_50px_rgba(34,211,238,0.28)]"
+          style={{ background: palette.ctaGradient }}
+        >
+          <div className="relative rounded-[22px] bg-[#070b18]/95 p-6 min-h-[270px] flex flex-col justify-between overflow-hidden text-white">
+            {heroImg && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={heroImg} alt="" className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none" />
+            )}
+            <div className="relative z-10 flex items-center justify-between text-xs font-mono">
+              <span className="px-2.5 py-1 rounded-md border border-cyan-400/40 bg-cyan-400/10 text-cyan-300 font-bold">NEON PASS</span>
+              <QrCode size={22} className="text-cyan-300" />
+            </div>
+            <div className="relative z-10">
+              <div className="text-2xl sm:text-3xl font-black tracking-tight break-words">{name}</div>
+              {date && <p className="text-xs text-slate-300 mt-2">{date}</p>}
+              {location && <p className="text-xs text-slate-400 mt-1 truncate">{location}</p>}
+            </div>
+            <div className="relative z-10 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] font-mono text-cyan-300">
+              <span>CYBER ACCESS</span>
+              <span>INSTANT CHECK-IN</span>
+            </div>
+          </div>
+        </div>
+        <div className={styles.sceneLabel}><span /> CONNECTING PEOPLE. CREATING MOMENTS.</div>
+      </div>
+    );
+  }
+
+  if (cardStyle === 'minimal') {
+    return (
+      <div className={styles.scene} aria-hidden="true">
+        <div className="relative z-10 w-full max-w-[390px] rounded-3xl bg-white text-slate-900 border border-slate-200/80 shadow-[0_28px_80px_rgba(0,0,0,0.28)] overflow-hidden">
+          {heroImg ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={heroImg} alt="" className="w-full h-36 object-cover" />
+          ) : (
+            <div className="h-3 w-full" style={{ background: palette.ctaGradient }} />
+          )}
+          <div className="p-6 space-y-3">
+            <span className="inline-block text-[10px] font-mono font-bold tracking-[0.2em] uppercase text-slate-400">OFFICIAL INVITATION</span>
+            <div className="text-2xl font-black tracking-tight text-slate-900 break-words">{name}</div>
+            {date && <p className="text-xs text-slate-600">{date}</p>}
+            {location && <p className="text-xs text-slate-500 truncate">{location}</p>}
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-600">
+              <span>DIGITAL PASS</span>
+              <QrCode size={18} className="text-slate-700" />
+            </div>
+          </div>
+        </div>
+        <div className={styles.sceneLabel}><span /> CONNECTING PEOPLE. CREATING MOMENTS.</div>
+      </div>
+    );
+  }
+
+  if (cardStyle === 'badge') {
+    return (
+      <div className={styles.scene} aria-hidden="true">
+        <div className={styles.sceneGlow} style={{ background: `radial-gradient(circle, ${palette.c2}44, transparent 70%)` }} />
+        <div className="relative z-10 w-full max-w-[320px] flex flex-col items-center">
+          <div className="w-16 h-5 rounded-t-xl border-2 border-b-0 border-white/30 bg-white/10 flex items-center justify-center">
+            <span className="w-8 h-1.5 rounded-full bg-white/60" />
+          </div>
+          <div className="w-full rounded-3xl border border-white/25 bg-slate-900/90 backdrop-blur-xl text-white shadow-[0_30px_90px_rgba(0,0,0,0.45)] overflow-hidden">
+            <div className="px-5 py-4 text-center" style={{ background: palette.ctaGradient }}>
+              <div className="text-[10px] font-mono tracking-[0.22em] uppercase opacity-90">VIP LANYARD PASS</div>
+              <div className="text-lg font-black mt-0.5 truncate">{name}</div>
+            </div>
+            {heroImg && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={heroImg} alt="" className="w-full h-24 object-cover" />
+            )}
+            <div className="p-5 flex flex-col items-center gap-3 text-center">
+              <div className="p-3 rounded-2xl bg-white text-slate-900 shadow-lg">
+                <QrCode size={68} strokeWidth={1.6} />
+              </div>
+              <div className="text-xs text-slate-300">{date || 'ALL-ACCESS PASS'}</div>
+            </div>
+          </div>
+        </div>
+        <div className={styles.sceneLabel}><span /> CONNECTING PEOPLE. CREATING MOMENTS.</div>
+      </div>
+    );
+  }
+
   if (cardStyle === 'bib') {
     return (
       <div className={styles.scene} aria-hidden="true">
