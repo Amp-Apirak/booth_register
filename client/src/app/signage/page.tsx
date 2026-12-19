@@ -184,7 +184,7 @@ function SignageDisplay() {
       rollingTimerRef.current = window.setTimeout(() => {
         rollingTimerRef.current = null;
         setRollingPrize(null);
-      }, 2400);
+      }, 15_000);
     };
     const onCheckin = (raw: { fullname?: string; name?: string; company: string; position?: string; profile_picture?: string; attendee_type?: string }) => {
       const guest = {

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, ArrowUpRight, CalendarDays, Check, MapPin, Pause, Play, QrCode, ScanLine, Sparkles, Zap } from 'lucide-react';
 import { type SystemSettings, formatEventDateRange, formatEventTimeRange, formatEventLocation } from '@/lib/api';
+import { getThemePalette } from '@/lib/eventTheme';
 import { useT } from '@/contexts/PreferencesContext';
 import styles from './EventExperience.module.css';
 import EventBackdrop from './EventBackdrop';
@@ -17,9 +18,97 @@ type ExperienceProps = {
   onReplay?: () => void;
 };
 
-/** A decorative CSS 3D scene. No attendee data or usable ticket is rendered. */
-function EventSculpture({ name }: { name: string }) {
+/** A decorative CSS 3D scene or custom visual card based on Settings. */
+function EventSculpture({ name, settings, date, location }: { name: string; settings: SystemSettings; date: string; location: string }) {
   const t = useT();
+  const cardStyle = settings.home_card_style || 'holo';
+  const heroImg = settings.home_hero_image;
+  const palette = getThemePalette(settings);
+
+  if (cardStyle === 'poster') {
+    return (
+      <div className={styles.scene} aria-hidden="true">
+        <div className={styles.sceneGlow} style={{ background: `radial-gradient(circle, ${palette.c1}44, transparent 70%)` }} />
+        <div className="relative z-10 w-full max-w-[440px] rounded-[2rem] overflow-hidden border border-white/20 shadow-[0_30px_90px_rgba(0,0,0,0.45)] backdrop-blur-xl bg-surface/60">
+          {heroImg ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={heroImg} alt={name} className="w-full h-[320px] sm:h-[360px] object-cover" />
+          ) : (
+            <div className="w-full h-[320px] sm:h-[360px] flex flex-col items-center justify-center p-8 text-center text-white" style={{ background: palette.ctaGradient }}>
+              <Sparkles size={40} className="mb-3 opacity-90" />
+              <div className="text-xs font-mono uppercase tracking-[0.25em] opacity-85">EVENT KEY VISUAL</div>
+              <div className="text-2xl sm:text-3xl font-black mt-2">{name}</div>
+              {date && <div className="text-sm opacity-90 mt-2">{date}</div>}
+            </div>
+          )}
+          <div className="px-5 py-3.5 flex items-center justify-between gap-3 bg-black/35 backdrop-blur-md text-white text-xs font-semibold">
+            <span className="truncate">{name}</span>
+            <span className="px-2.5 py-1 rounded-full bg-white/15 shrink-0">OFFICIAL PASS</span>
+          </div>
+        </div>
+        <div className={styles.sceneLabel}><span /> CONNECTING PEOPLE. CREATING MOMENTS.</div>
+      </div>
+    );
+  }
+
+  if (cardStyle === 'glass') {
+    return (
+      <div className={styles.scene} aria-hidden="true">
+        <div className={styles.sceneGlow} style={{ background: `radial-gradient(circle, ${palette.c2}44, transparent 70%)` }} />
+        <div className="relative z-10 w-full max-w-[400px] rounded-[2rem] border border-white/25 bg-white/10 backdrop-blur-2xl p-6 sm:p-7 shadow-[0_30px_90px_rgba(0,0,0,0.4)] overflow-hidden text-white">
+          {heroImg && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={heroImg} alt="" className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none" />
+          )}
+          <div className="absolute inset-0 opacity-30 pointer-events-none" style={{ background: palette.ctaGradient }} />
+          <div className="relative space-y-5">
+            <div className="flex items-center justify-between">
+              <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-white/15 border border-white/20">DIGITAL PASS</span>
+              <QrCode size={26} className="opacity-90" />
+            </div>
+            <div>
+              <div className="text-2xl sm:text-3xl font-black tracking-tight break-words">{name}</div>
+              {date && <p className="text-sm text-white/85 mt-2">{date}</p>}
+              {location && <p className="text-xs text-white/75 mt-1 truncate">{location}</p>}
+            </div>
+            <div className="pt-4 border-t border-white/20 flex items-center justify-between text-xs font-mono">
+              <span>SCAN · CHECK-IN · SHOW</span>
+              <span className="px-2.5 py-1 rounded-lg bg-white/20 font-bold">VIP / GENERAL</span>
+            </div>
+          </div>
+        </div>
+        <div className={styles.sceneLabel}><span /> CONNECTING PEOPLE. CREATING MOMENTS.</div>
+      </div>
+    );
+  }
+
+  if (cardStyle === 'bib') {
+    return (
+      <div className={styles.scene} aria-hidden="true">
+        <div className={styles.sceneGlow} style={{ background: `radial-gradient(circle, ${palette.c1}44, transparent 70%)` }} />
+        <div className="relative z-10 w-full max-w-[360px] rounded-3xl border-2 border-white/30 bg-white text-slate-900 shadow-[0_30px_90px_rgba(0,0,0,0.45)] overflow-hidden">
+          <div className="px-5 py-3.5 text-white flex items-center justify-between" style={{ background: palette.ctaGradient }}>
+            <span className="text-xs font-mono font-bold tracking-widest uppercase">OFFICIAL EVENT BIB</span>
+            <Sparkles size={16} />
+          </div>
+          {heroImg && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={heroImg} alt="" className="w-full h-24 object-cover" />
+          )}
+          <div className="p-6 text-center space-y-2">
+            <div className="text-xs font-bold uppercase tracking-widest text-slate-400">{name}</div>
+            <div className="text-5xl font-black tracking-wider font-mono text-slate-900">A-0128</div>
+            <div className="pt-3 border-t border-dashed border-slate-200 flex items-center justify-between text-xs text-slate-500 font-semibold">
+              <span>{date || 'EVENT DAY'}</span>
+              <span>QR READY</span>
+            </div>
+          </div>
+        </div>
+        <div className={styles.sceneLabel}><span /> CONNECTING PEOPLE. CREATING MOMENTS.</div>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.scene} aria-hidden="true">
       <div className={styles.sceneGlow} />
@@ -29,6 +118,10 @@ function EventSculpture({ name }: { name: string }) {
         <div className={styles.orbitSecondary} />
         <div className={styles.portal}><div className={styles.portalCore} /></div>
         <div className={styles.ticket}>
+          {heroImg && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={heroImg} alt="" className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none rounded-[inherit]" />
+          )}
           <div className={styles.ticketTop}><Zap size={22} /><span>THE EXPERIENCE<br /><b>STARTS HERE.</b></span><ArrowUpRight size={19} /></div>
           <div className={styles.ticketName}>{name}</div>
           <div className={styles.ticketCaption}>YOUR NEXT CONNECTION</div>
@@ -52,6 +145,8 @@ export default function EventExperience({ settings, onEnter, onReplay, paused, o
   const time = formatEventTimeRange(settings.event_start, settings.event_end, t.common.locale);
   const location = formatEventLocation(settings);
   const name = settings.event_name || 'SMART EVENT REGISTRATION';
+  const palette = getThemePalette(settings);
+  const logoSize = Math.min(128, Math.max(32, Number(settings.event_logo_size) || 48));
 
   const moveScene = (event: PointerEvent<HTMLElement>) => {
     if (paused || event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -70,7 +165,7 @@ export default function EventExperience({ settings, onEnter, onReplay, paused, o
       <div className={styles.ambient} aria-hidden="true" />
       <header className={styles.topbar}>
         <div className={styles.brand}>
-          <div className={styles.brandIcon}>{settings.event_logo ? <Image src={settings.event_logo} alt={t.home.hero.logoAlt} width={42} height={42} unoptimized /> : <Zap size={22} />}</div>
+          <div className={styles.brandIcon} style={settings.event_logo ? { width: logoSize, height: logoSize, background: 'transparent', border: 'none' } : { width: logoSize, height: logoSize }}>{settings.event_logo ? <Image src={settings.event_logo} alt={t.home.hero.logoAlt} width={logoSize} height={logoSize} unoptimized style={{ width: logoSize, height: logoSize, objectFit: 'contain' }} /> : <Zap size={Math.round(logoSize * 0.52)} />}</div>
           <span>EVENT EXPERIENCE<small>SCAN · CHECK-IN · SHOW</small></span>
         </div>
         <button type="button" className={styles.motionButton} aria-pressed={paused} aria-label={paused ? t.home.hero.motionResume : t.home.hero.motionPause} onClick={() => { resetScene(); onToggleMotion(); }}>
@@ -89,12 +184,12 @@ export default function EventExperience({ settings, onEnter, onReplay, paused, o
             {location && <div><MapPin size={17} /><p>{location}</p></div>}
           </div>}
           <div className={styles.actions}>
-            {onEnter ? <button type="button" className={styles.primary} onClick={onEnter}>{t.home.hero.enter} <ArrowRight size={19} /></button> : <Link href="/register" className={styles.primary}>{t.home.hero.register} <ArrowRight size={19} /></Link>}
+            {onEnter ? <button type="button" className={styles.primary} style={{ background: palette.ctaGradient }} onClick={onEnter}>{t.home.hero.enter} <ArrowRight size={19} /></button> : <Link href="/register" className={styles.primary} style={{ background: palette.ctaGradient }}>{t.home.hero.register} <ArrowRight size={19} /></Link>}
             <Link href={onEnter ? '/register' : '/ticket'} className={styles.secondary}>{onEnter ? t.home.hero.registerNow : t.home.hero.findTicket}<ArrowUpRight size={16} /></Link>
           </div>
           <div className={styles.actionNote}>{onEnter ? t.home.hero.readyNote : <button type="button" onClick={onReplay}><Play size={12} /> {t.home.hero.replay}</button>}</div>
         </div>
-        <EventSculpture name={name} />
+        <EventSculpture name={name} settings={settings} date={date} location={location} />
       </div>
 
       <footer className={styles.journey}>

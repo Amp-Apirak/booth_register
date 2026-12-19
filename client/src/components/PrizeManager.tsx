@@ -37,8 +37,9 @@ export default function PrizeManager() {
   const H = (field: PrizeField) => prizeColumnHeader(field, lang);
   const [items, setItems] = useState<Prize[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<number | 'new' | null>(null);
-  const [draft, setDraft] = useState<Prize | null>(null);
+  const [saving, setSaving] = useState<string | number | null>(null);
+  const [savingAll, setSavingAll] = useState(false);
+  const [drafts, setDrafts] = useState<(Prize & { tempId: string })[]>([]);
   const [reordering, setReordering] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const draftRef = useRef<HTMLDivElement>(null);
@@ -55,15 +56,44 @@ export default function PrizeManager() {
     if (!Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1) { Swal.fire(t.prizes.alerts.badQuantityTitle, t.prizes.alerts.badQuantityText, 'warning'); return false; }
     return true;
   };
-  const save = async (item: Prize, index?: number) => {
+  const save = async (item: Prize, key: string | number) => {
     if (!validate(item)) return;
-    const key = index === undefined ? 'new' : index; setSaving(key);
+    setSaving(key);
     try {
-      if (item.prize_id) await api.updatePrize(item.prize_id, item); else await api.createPrize(item);
-      if (index === undefined) setDraft(null);
-      await load(); await Swal.fire({ icon: 'success', title: t.prizes.alerts.savedTitle, timer: 1400, showConfirmButton: false });
+      if (item.prize_id) {
+        await api.updatePrize(item.prize_id, item);
+      } else {
+        await api.createPrize(item);
+        setDrafts((prev) => prev.filter((d) => d.tempId !== key));
+      }
+      await load();
+      await Swal.fire({ icon: 'success', title: t.prizes.alerts.savedTitle, timer: 1400, showConfirmButton: false });
     } catch (e) { Swal.fire(t.prizes.alerts.saveFailedTitle, e instanceof Error ? e.message : t.prizes.alerts.checkConnection, 'error'); }
     finally { setSaving(null); }
+  };
+
+  const saveAll = async () => {
+    const allToSave = [...items, ...drafts];
+    if (allToSave.length === 0) return;
+    for (const item of allToSave) {
+      if (!validate(item)) return;
+    }
+    setSavingAll(true);
+    try {
+      for (const item of items) {
+        if (item.prize_id) await api.updatePrize(item.prize_id, item);
+      }
+      for (const d of drafts) {
+        await api.createPrize(d);
+      }
+      setDrafts([]);
+      await load();
+      await Swal.fire({ icon: 'success', title: t.prizes.alerts.savedTitle, timer: 1400, showConfirmButton: false });
+    } catch (e) {
+      Swal.fire(t.prizes.alerts.saveFailedTitle, e instanceof Error ? e.message : t.prizes.alerts.checkConnection, 'error');
+    } finally {
+      setSavingAll(false);
+    }
   };
   const remove = async (item: Prize) => {
     if (!item.prize_id) return;
@@ -74,7 +104,8 @@ export default function PrizeManager() {
   };
 
   const addPrize = () => {
-    setDraft((current) => current ?? blank());
+    const tempId = `new_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    setDrafts((current) => [...current, { ...blank(), tempId }]);
     window.setTimeout(() => {
       draftRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       draftRef.current?.querySelector('input')?.focus({ preventScroll: true });
@@ -158,13 +189,15 @@ export default function PrizeManager() {
   };
 
   const field = 'w-full bg-surface/65 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-slate-600 focus:outline-none focus:border-fuchsia-400/60';
-  const card = (item: Prize, setItem: (p: Prize) => void, index?: number) => {
+  const card = (item: Prize, setItem: (p: Prize) => void, index?: number, tempId?: string) => {
     const isNew = index === undefined;
+    const saveKey = tempId ?? index ?? 'new';
+    const draftOffset = isNew && tempId ? drafts.findIndex((d) => d.tempId === tempId) : 0;
     const soldOut = !isNew && item.awarded_count !== undefined && item.awarded_count >= item.quantity;
     return <div className={`rounded-3xl border p-5 ${isNew ? 'border-emerald-400/50 bg-emerald-500/[.04] shadow-[0_0_30px_rgba(52,211,153,.12)]' : 'border-white/10 bg-white/[.035]'}`}>
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <span className={`inline-flex items-center justify-center min-w-9 h-9 px-2 rounded-xl text-sm font-extrabold border ${isNew ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-fuchsia-500/15 text-fuchsia-200 border-fuchsia-400/30'}`}>{isNew ? <Plus className="w-4 h-4" /> : index + 1}</span>
-        <span className="text-sm font-bold text-white">{isNew ? t.prizes.card.newPrize(items.length + 1) : t.prizes.card.order(index + 1)}</span>
+        <span className="text-sm font-bold text-white">{isNew ? t.prizes.card.newPrize(items.length + draftOffset + 1) : t.prizes.card.order(index + 1)}</span>
         {!isNew && item.code && <span className="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/5 border border-white/10 text-slate-300">{item.code}</span>}
         {!isNew && !item.is_active && <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-500/15 text-slate-300 border border-slate-400/20">{t.prizes.card.inactive}</span>}
         {soldOut && <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/30">{t.prizes.card.soldOut}</span>}
@@ -189,8 +222,8 @@ export default function PrizeManager() {
             <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={item.is_active} onChange={e=>setItem({...item,is_active:e.target.checked})}/> {t.prizes.card.active}</label>
             {item.awarded_count !== undefined && <span className="text-xs text-cyan-300">{t.prizes.card.awarded(item.awarded_count, item.quantity)}</span>}
             <div className="ml-auto flex gap-2">
-              {isNew && <button type="button" onClick={() => setDraft(null)} className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 font-semibold inline-flex gap-2"><X className="w-4 h-4"/>{t.common.cancel}</button>}
-              <button onClick={()=>save(item,index)} disabled={saving === (index ?? 'new')} className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-500 text-on-accent font-bold inline-flex gap-2"><Save className="w-4 h-4"/>{t.common.save}</button>
+              {isNew && tempId && <button type="button" onClick={() => setDrafts((prev) => prev.filter((d) => d.tempId !== tempId))} className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 font-semibold inline-flex gap-2"><X className="w-4 h-4"/>{t.common.cancel}</button>}
+              <button onClick={()=>save(item, saveKey)} disabled={saving === saveKey || savingAll} className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-500 text-on-accent font-bold inline-flex gap-2"><Save className="w-4 h-4"/>{t.common.save}</button>
               {item.prize_id && <button onClick={()=>remove(item)} className="p-2 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20"><Trash2 className="w-5 h-5"/></button>}
             </div>
           </div>
@@ -211,16 +244,55 @@ export default function PrizeManager() {
           <button type="button" onClick={() => fileInputRef.current?.click()} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 font-semibold text-sm"><Upload className="w-4 h-4" />{t.prizes.actions.importExcel}</button>
           <button type="button" onClick={downloadTemplate} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/5 text-slate-200 border border-white/10 hover:bg-white/10 font-semibold text-sm"><FileSpreadsheet className="w-4 h-4 text-emerald-400" />{t.prizes.actions.template}</button>
           <button type="button" onClick={exportExcel} disabled={items.length === 0} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 hover:bg-cyan-500/20 font-semibold text-sm disabled:opacity-40"><Download className="w-4 h-4" />{t.prizes.actions.exportExcel}</button>
-          <ResetSectionButton section="prizes" onExport={() => exportSection('prizes', t, lang)} onDone={() => { setDraft(null); load(); }} />
+          <ResetSectionButton section="prizes" onExport={() => exportSection('prizes', t, lang)} onDone={() => { setDrafts([]); load(); }} />
           <button type="button" onClick={addPrize} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-purple-600 text-on-accent hover:from-fuchsia-500 hover:to-purple-500 font-bold text-sm shadow-lg shadow-fuchsia-500/20"><Plus className="w-4 h-4" />{t.prizes.actions.add}</button>
+          {(items.length > 0 || drafts.length > 0) && (
+            <button type="button" onClick={saveAll} disabled={savingAll} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-on-accent font-bold text-sm shadow-lg shadow-emerald-500/20 disabled:opacity-50"><Save className="w-4 h-4" />{savingAll ? t.common.saving : `${t.prizes.actions.saveAll}${drafts.length > 0 ? ` (${items.length + drafts.length})` : ''}`}</button>
+          )}
         </div>
       </div>
       <p className="text-xs text-slate-500 mt-4">
         {t.prizes.excelHint.download} <b className="text-slate-300">{t.prizes.actions.template}</b> {t.prizes.excelHint.guideSheet(t.prizes.excel.guideSheet)} <b className="text-slate-300">{t.prizes.actions.exportExcel}</b> {t.prizes.excelHint.matchBefore}<b className="text-slate-300">{t.prizes.excelHint.matchCode}</b>{t.prizes.excelHint.matchAfter}
       </p>
     </div>
-    {draft && <div ref={draftRef}>{card(draft, setDraft)}</div>}
+    {drafts.map((d, idx) => (
+      <div key={d.tempId} ref={idx === drafts.length - 1 ? draftRef : undefined}>
+        {card(d, (p) => setDrafts((prev) => prev.map((x) => (x.tempId === d.tempId ? { ...p, tempId: d.tempId } : x))), undefined, d.tempId)}
+      </div>
+    ))}
     {loading ? <div className="text-center text-slate-500 py-10">{t.common.loading}</div> : items.map((item,index)=> <div key={item.prize_id}>{card(item,p=>setItems(v=>v.map((x,i)=>i===index?p:x)),index)}</div>)}
-    {items.length===0&&!loading&&!draft&&<div className="text-center py-8 text-slate-500"><Plus className="mx-auto mb-2"/>{t.prizes.empty}</div>}
+    {items.length===0&&!loading&&drafts.length===0&&<div className="text-center py-8 text-slate-500"><Plus className="mx-auto mb-2"/>{t.prizes.empty}</div>}
+
+    {/* Draft Preview of how active prizes appear on /lucky-draw */}
+    {(items.length > 0 || drafts.length > 0) && (
+      <div className="glass-panel rounded-3xl border border-cyan-400/20 p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-cyan-200 flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+            {t.prizes.previewTitle}
+          </h3>
+          <span className="text-xs font-mono text-slate-400">{items.filter((p) => p.is_active).length + drafts.filter((d) => d.is_active).length} active</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {[...items.map((p) => ({ ...p, isDraft: false })), ...drafts.map((d) => ({ ...d, isDraft: true }))]
+            .filter((p) => p.is_active)
+            .map((p, i) => (
+              <div key={p.prize_id ?? `draft-${i}`} className={`p-3 rounded-2xl border flex items-center gap-3 ${p.isDraft ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-white/10 bg-white/[0.04]'}`}>
+                <div className="w-12 h-12 rounded-xl bg-black/25 shrink-0 flex items-center justify-center overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {p.image ? <img src={p.image} alt="" className="w-full h-full object-contain p-1" /> : <Gift className="w-5 h-5 text-fuchsia-300" />}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-white truncate">{p.name || t.prizes.card.namePlaceholder}</div>
+                  <div className="text-xs text-slate-300 flex items-center gap-2">
+                    <span>{t.prizes.card.quantity}: {p.quantity}</span>
+                    {p.isDraft && <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 text-[10px] font-semibold">{t.prizes.previewDraftBadge}</span>}
+                  </div>
+                </div>
+              </div>
+            ))}
+        </div>
+      </div>
+    )}
   </div>;
 }

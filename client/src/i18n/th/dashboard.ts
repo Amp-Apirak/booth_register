@@ -78,4 +78,8 @@ export const dashboard = {
     registeredAt: 'วันเวลาที่ลงทะเบียน',
     checkedInAt: 'วันเวลาที่เช็คอิน',
   },
+  columns: {
+    button: 'เลือกคอลัมน์',
+    title: 'คอลัมน์ที่แสดงในตาราง',
+  },
 };

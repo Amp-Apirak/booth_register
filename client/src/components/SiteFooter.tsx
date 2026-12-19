@@ -7,6 +7,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { useT } from '@/contexts/PreferencesContext';
 import { formatEventDateRange, formatEventLocation, formatEventTimeRange } from '@/lib/api';
 import { PLATFORM_CONTACT, formatThaiPhone, isWebUrl, lineHref, telHref } from '@/lib/platform';
+import { getThemePalette } from '@/lib/eventTheme';
 
 // Full-screen displays and kiosks: a footer would waste space or push content off screen
 const NO_FOOTER = ['/signage', '/lucky-draw', '/scanner'];
@@ -48,10 +49,20 @@ export default function SiteFooter() {
 
   const heading = 'text-sm font-bold text-white uppercase tracking-wider mb-4';
   const link = 'text-sm text-slate-400 hover:text-cyan-300 transition-colors';
+  const palette = getThemePalette(settings);
+  const footerStyle = settings.footer_style || 'glass';
+  const footerBg = settings.footer_bg_image;
 
   return (
-    <footer className="relative mt-12 border-t border-white/10 bg-surface/70 backdrop-blur-xl">
-      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-indigo-500/60 to-transparent" />
+    <footer
+      className={`relative mt-12 border-t border-white/10 overflow-hidden ${footerStyle === 'minimal' ? 'bg-surface/95' : 'bg-surface/70 backdrop-blur-xl'}`}
+      style={footerStyle === 'gradient' ? { background: palette.softGradient } : undefined}
+    >
+      {footerStyle === 'image' && footerBg && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={footerBg} alt="" className="absolute inset-0 w-full h-full object-cover opacity-45 pointer-events-none" />
+      )}
+      <div className="absolute inset-x-0 top-0 h-px" style={{ background: palette.ctaGradient }} />
       <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1.2fr] gap-10">
         {/* Event */}
         <div>

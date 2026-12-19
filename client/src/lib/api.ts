@@ -17,7 +17,80 @@ export interface Participant {
   // Organization type: a listed type (id) or free text for "อื่นๆ / Other"; both empty = not specified
   organization_type_id?: number | null;
   organization_type_other?: string | null;
+  custom_fields?: Record<string, string | string[]>;
   checked_in_at?: string | null;
+}
+
+export type CustomFieldType = 'text' | 'textarea' | 'select' | 'checkbox' | 'radio' | 'image';
+
+export interface CustomFieldDef {
+  id: string;
+  key: string;
+  label: string;
+  type: CustomFieldType;
+  options: string[];
+  required: boolean;
+  placeholder?: string;
+  image?: string;
+}
+
+export type BaseFieldKey = 'profile_picture' | 'fullname' | 'company' | 'position' | 'organization_type' | 'email' | 'phone';
+
+export interface BaseFieldConfig {
+  enabled: boolean;
+  required: boolean;
+  label?: string;
+}
+
+export const DEFAULT_BASE_FIELDS: Record<BaseFieldKey, BaseFieldConfig> = {
+  profile_picture: { enabled: true, required: false },
+  fullname: { enabled: true, required: true },
+  company: { enabled: true, required: true },
+  position: { enabled: true, required: false },
+  organization_type: { enabled: true, required: true },
+  email: { enabled: true, required: false },
+  phone: { enabled: true, required: true },
+};
+
+export function parseBaseFields(raw?: string): Record<BaseFieldKey, BaseFieldConfig> {
+  const out: Record<BaseFieldKey, BaseFieldConfig> = {
+    profile_picture: { ...DEFAULT_BASE_FIELDS.profile_picture },
+    fullname: { ...DEFAULT_BASE_FIELDS.fullname },
+    company: { ...DEFAULT_BASE_FIELDS.company },
+    position: { ...DEFAULT_BASE_FIELDS.position },
+    organization_type: { ...DEFAULT_BASE_FIELDS.organization_type },
+    email: { ...DEFAULT_BASE_FIELDS.email },
+    phone: { ...DEFAULT_BASE_FIELDS.phone },
+  };
+  if (!raw) return out;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return out;
+    for (const key of Object.keys(DEFAULT_BASE_FIELDS) as BaseFieldKey[]) {
+      const cfg = (parsed as Record<string, Partial<BaseFieldConfig>>)[key];
+      if (cfg && typeof cfg === 'object') {
+        out[key] = {
+          enabled: key === 'fullname' ? true : cfg.enabled !== false,
+          required: key === 'fullname' ? true : Boolean(cfg.required),
+          label: typeof cfg.label === 'string' ? cfg.label : undefined,
+        };
+      }
+    }
+  } catch {
+    return out;
+  }
+  return out;
+}
+
+export function parseCustomFields(raw?: string): CustomFieldDef[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((f): f is CustomFieldDef => Boolean(f && typeof f === 'object' && typeof f.key === 'string' && typeof f.label === 'string'));
+  } catch {
+    return [];
+  }
 }
 
 // A choice on the registration form, managed in Settings → organization types
@@ -41,6 +114,7 @@ export interface Stats {
 export interface SystemSettings {
   event_name: string;
   event_logo: string;
+  event_logo_size: string;
   event_venue: string;
   event_address: string;
   event_building: string;
@@ -59,11 +133,28 @@ export interface SystemSettings {
   contact_line: string;
   event_map_url: string;
   privacy_policy: string;
+  // Event Theme & Visual Customizer
+  theme_preset: string;
+  theme_tone_count: string;
+  theme_color_1: string;
+  theme_color_2: string;
+  theme_color_3: string;
+  home_card_style: string;
+  home_hero_image: string;
+  home_bg_pattern: string;
+  home_bg_image: string;
+  footer_style: string;
+  footer_bg_image: string;
+  // Registration Layout & Dynamic Custom Fields
+  registration_layout: string;
+  registration_base_fields: string;
+  registration_custom_fields: string;
 }
 
 export const DEFAULT_SETTINGS: SystemSettings = {
   event_name: 'SMART EVENT REGISTRATION',
   event_logo: '',
+  event_logo_size: '48',
   event_venue: '',
   event_address: '',
   event_building: '',
@@ -80,7 +171,21 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   contact_email: '',
   contact_line: '',
   event_map_url: '',
-  privacy_policy: ''
+  privacy_policy: '',
+  theme_preset: 'tech',
+  theme_tone_count: '3',
+  theme_color_1: '#6366f1',
+  theme_color_2: '#8b5cf6',
+  theme_color_3: '#06b6d4',
+  home_card_style: 'holo',
+  home_hero_image: '',
+  home_bg_pattern: 'aurora',
+  home_bg_image: '',
+  footer_style: 'glass',
+  footer_bg_image: '',
+  registration_layout: 'classic',
+  registration_base_fields: '{}',
+  registration_custom_fields: '[]'
 };
 
 // Formats event start/end into a readable date (or date range) for a locale ('th-TH' → Buddhist year)
@@ -271,6 +376,7 @@ export const api = {
     attendee_type?: string;
     organization_type_id?: number | null;
     organization_type_other?: string | null;
+    custom_fields?: Record<string, string | string[]>;
   }): Promise<{ participant_id: number; ticket_code: string } | null> {
     try {
       const res = await fetch(`${API_BASE}/api/v1/events/1/register`, {
@@ -540,6 +646,7 @@ export const api = {
     attendee_type?: string;
     organization_type_id?: number | null;
     organization_type_other?: string | null;
+    custom_fields?: Record<string, string | string[]>;
   }): Promise<Participant | null> {
     try {
       const res = await fetch(`${API_BASE}/api/v1/participants`, {
@@ -612,6 +719,80 @@ export const api = {
     if (!res.ok || !data.success) throw Object.assign(new Error(data.message || `API Error: ${res.status}`), { code: data.error });
     return data.data;
   },
+
+  // Self-service password change (any logged-in Admin or Staff)
+  async changeMyPassword(currentPassword: string, newPassword: string): Promise<void> {
+    const res = await fetch(`${API_BASE}/api/v1/auth/change-password`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    });
+    if (res.status === 401) await handleResponse(res);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) throw new Error(data.message || 'เปลี่ยนรหัสผ่านไม่สำเร็จ');
+  },
+
+  // Admin account management (protected 'admin' & 'staff' cannot be deleted)
+  async getUsers(): Promise<StaffAccount[]> {
+    const res = await fetch(`${API_BASE}/api/v1/users`, { headers: getAuthHeaders() });
+    return (await handleResponse(res)).data || [];
+  },
+
+  async createUser(payload: { username: string; password: string; fullname: string; role: 'Admin' | 'Staff'; email?: string }): Promise<StaffAccount> {
+    const res = await fetch(`${API_BASE}/api/v1/users`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+    if (res.status === 401) await handleResponse(res);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) throw new Error(data.message || 'สร้างบัญชีไม่สำเร็จ');
+    return data.data;
+  },
+
+  async resetUserPassword(id: number, password: string): Promise<void> {
+    const res = await fetch(`${API_BASE}/api/v1/users/${id}/password`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ password }),
+    });
+    if (res.status === 401) await handleResponse(res);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) throw new Error(data.message || 'อัปเดตรหัสผ่านไม่สำเร็จ');
+  },
+
+  async setUserStatus(id: number, active_status: boolean): Promise<StaffAccount> {
+    const res = await fetch(`${API_BASE}/api/v1/users/${id}/status`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ active_status }),
+    });
+    if (res.status === 401) await handleResponse(res);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) throw new Error(data.message || 'เปลี่ยนสถานะไม่สำเร็จ');
+    return data.data;
+  },
+
+  async deleteUser(id: number): Promise<void> {
+    const res = await fetch(`${API_BASE}/api/v1/users/${id}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
+    if (res.status === 401) await handleResponse(res);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) throw new Error(data.message || 'ลบบัญชีไม่สำเร็จ');
+  },
 };
+
+export interface StaffAccount {
+  user_id: number;
+  username: string;
+  fullname: string;
+  role: 'Admin' | 'Staff';
+  email?: string | null;
+  active_status: boolean;
+  is_protected: boolean;
+  created_at?: string;
+}
 
 export default api;

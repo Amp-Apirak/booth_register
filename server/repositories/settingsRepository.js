@@ -4,6 +4,7 @@ const { query } = require('../config/db');
 const DEFAULT_SETTINGS = {
   event_name: 'SMART EVENT REGISTRATION',
   event_logo: '',
+  event_logo_size: '48',
   event_venue: '',
   event_address: '',
   event_building: '',
@@ -22,15 +23,36 @@ const DEFAULT_SETTINGS = {
   contact_line: '',
   event_map_url: '',
   privacy_policy: '',
+  // Event Theme & Visual Customizer
+  theme_preset: 'tech',
+  theme_tone_count: '3',
+  theme_color_1: '#6366f1',
+  theme_color_2: '#8b5cf6',
+  theme_color_3: '#06b6d4',
+  home_card_style: 'holo',
+  home_hero_image: '',
+  home_bg_pattern: 'aurora',
+  home_bg_image: '',
+  footer_style: 'glass',
+  footer_bg_image: '',
+  // Registration Layout & Dynamic Custom Fields
+  registration_layout: 'classic',
+  registration_base_fields: '{}',
+  registration_custom_fields: '[]',
 };
 
 // The settings each Settings tab edits (and resets)
 const SETTINGS_GROUPS = {
   general: [
-    'event_name', 'event_logo', 'event_venue', 'event_address', 'event_building', 'event_floor', 'event_start', 'event_end',
+    'event_name', 'event_logo', 'event_logo_size', 'event_venue', 'event_address', 'event_building', 'event_floor', 'event_start', 'event_end',
     'organizer_name', 'contact_phone', 'contact_email', 'contact_line', 'event_map_url', 'privacy_policy',
+    'theme_preset', 'theme_tone_count', 'theme_color_1', 'theme_color_2', 'theme_color_3',
+    'home_card_style', 'home_hero_image', 'home_bg_pattern', 'home_bg_image', 'footer_style', 'footer_bg_image',
   ],
-  registration: ['registration_hero_image', 'registration_brochure_image', 'registration_intro', 'registration_objectives', 'registration_terms'],
+  registration: [
+    'registration_hero_image', 'registration_brochure_image', 'registration_intro', 'registration_objectives', 'registration_terms',
+    'registration_layout', 'registration_base_fields', 'registration_custom_fields',
+  ],
 };
 
 class SettingsRepository {

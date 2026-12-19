@@ -7,7 +7,10 @@ export const prizes = {
     template: 'ไฟล์ตัวอย่าง',
     exportExcel: 'ส่งออก Excel',
     add: 'เพิ่มรางวัล',
+    saveAll: 'บันทึกทั้งหมด',
   },
+  previewTitle: 'ตัวอย่างรายการของรางวัลที่จะแสดงในหน้าสุ่ม (Draft Preview)',
+  previewDraftBadge: 'แบบร่าง (ยังไม่บันทึก)',
   // "ดาวน์โหลด <b>ไฟล์ตัวอย่าง</b> (…) หรือใช้ไฟล์จาก <b>ส่งออก Excel</b> มาแก้… รางวัลที่มี<b>รหัส</b>ตรงกัน…"
   excelHint: {
     download: 'ดาวน์โหลด',

@@ -15,9 +15,13 @@ import {
   X,
   LogOut,
   LogIn,
-  Settings
+  Settings,
+  PanelTopClose,
+  KeyRound
 } from 'lucide-react';
-import { useState, Suspense } from 'react';
+import Swal from 'sweetalert2';
+import api from '@/lib/api';
+import { useState, useSyncExternalStore, Suspense } from 'react';
 import { useSocketStatus } from '@/lib/socket';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useT } from '@/contexts/PreferencesContext';
@@ -36,11 +40,28 @@ const navItems = [
   { href: '/lucky-draw', key: 'luckyDraw', icon: Sparkles, access: 'staff' },
 ] as const;
 
+const NAV_COLLAPSED_KEY = 'nav_collapsed';
+const NAV_COLLAPSE_EVENT = 'nav-collapse-change';
+const subscribeCollapse = (cb: () => void) => {
+  window.addEventListener('storage', cb);
+  window.addEventListener(NAV_COLLAPSE_EVENT, cb);
+  return () => {
+    window.removeEventListener('storage', cb);
+    window.removeEventListener(NAV_COLLAPSE_EVENT, cb);
+  };
+};
+const getCollapseSnapshot = () => localStorage.getItem(NAV_COLLAPSED_KEY) === '1';
+const setNavCollapsed = (next: boolean) => {
+  localStorage.setItem(NAV_COLLAPSED_KEY, next ? '1' : '0');
+  window.dispatchEvent(new Event(NAV_COLLAPSE_EVENT));
+};
+
 function NavigationContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const collapsed = useSyncExternalStore(subscribeCollapse, getCollapseSnapshot, () => false);
   const connected = useSocketStatus();
   const { settings } = useSettings();
   const t = useT();
@@ -52,6 +73,40 @@ function NavigationContent() {
     router.push('/login');
   };
 
+  const handleChangeMyPassword = async () => {
+    const pm = t.nav.passwordModal;
+    const { value } = await Swal.fire({
+      title: pm.title,
+      html: `
+        <div style="display:flex;flex-direction:column;gap:10px;text-align:left">
+          <input id="swal-cur-pw" type="password" class="swal2-input" style="margin:0;width:100%" placeholder="${pm.current}" />
+          <input id="swal-new-pw" type="password" class="swal2-input" style="margin:0;width:100%" placeholder="${pm.next}" />
+          <input id="swal-cfm-pw" type="password" class="swal2-input" style="margin:0;width:100%" placeholder="${pm.confirm}" />
+        </div>`,
+      showCancelButton: true,
+      confirmButtonText: pm.save,
+      cancelButtonText: t.common.cancel,
+      focusConfirm: false,
+      preConfirm: async () => {
+        const cur = (document.getElementById('swal-cur-pw') as HTMLInputElement)?.value || '';
+        const next = (document.getElementById('swal-new-pw') as HTMLInputElement)?.value || '';
+        const cfm = (document.getElementById('swal-cfm-pw') as HTMLInputElement)?.value || '';
+        if (next.length < 8) { Swal.showValidationMessage(pm.tooShort); return false; }
+        if (next !== cfm) { Swal.showValidationMessage(pm.mismatch); return false; }
+        try {
+          await api.changeMyPassword(cur, next);
+          return true;
+        } catch (err) {
+          Swal.showValidationMessage(err instanceof Error ? err.message : t.common.error);
+          return false;
+        }
+      },
+    });
+    if (value) {
+      Swal.fire({ icon: 'success', title: pm.success, timer: 1600, showConfirmButton: false });
+    }
+  };
+
   const visibleNavItems = navItems.filter(item => item.access === 'public' || (isLoggedIn && (item.access === 'staff' || session.isAdmin)));
   // Staff see 8 items, the public 5. So every item fits on one row in TH and EN, the desktop bar starts at xl
   // (menu button below) and staff get a compact bar without icons or the year badge.
@@ -59,6 +114,20 @@ function NavigationContent() {
 
   // If in public/standalone mode (e.g. sent to attendees) or if it's the register page
   const isPublicMode = pathname === '/register' || searchParams.get('mode') === 'public' || searchParams.get('standalone') === 'true';
+
+  if (collapsed) {
+    return (
+      <button
+        type="button"
+        onClick={() => setNavCollapsed(false)}
+        title={t.nav.showBar}
+        aria-label={t.nav.showBar}
+        className="fixed top-3 right-3 z-50 w-10 h-10 rounded-full glass-panel border border-white/20 shadow-xl backdrop-blur-xl flex items-center justify-center text-slate-200 hover:text-white hover:scale-105 active:scale-95 transition-all"
+      >
+        <Menu className="w-5 h-5" />
+      </button>
+    );
+  }
 
   if (isPublicMode) {
     return (
@@ -95,6 +164,15 @@ function NavigationContent() {
             <QrCode className="w-4 h-4" />
             <span>{t.nav.findMyTicket}</span>
           </Link>
+          <button
+            type="button"
+            onClick={() => setNavCollapsed(true)}
+            title={t.nav.hideBar}
+            aria-label={t.nav.hideBar}
+            className="p-2 rounded-xl bg-white/[0.05] border border-white/10 text-slate-300 hover:text-white transition-all"
+          >
+            <PanelTopClose className="w-4 h-4" />
+          </button>
           </div>
         </div>
       </header>
@@ -173,14 +251,25 @@ function NavigationContent() {
           <PreferenceToggles className="hidden md:flex" />
 
           {isLoggedIn ? (
-            <button
-              onClick={handleLogout}
-              className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-rose-400 hover:text-on-accent hover:bg-rose-500/80 border border-rose-500/20 transition-all duration-300 whitespace-nowrap shrink-0 group"
-              title={t.nav.logout}
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden 2xl:inline">{t.nav.logout}</span>
-            </button>
+            <div className="hidden sm:flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleChangeMyPassword}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-amber-300 hover:text-on-accent hover:bg-amber-500/80 border border-amber-400/25 transition-all duration-300 whitespace-nowrap"
+                title={t.nav.changePassword}
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span className="hidden 2xl:inline">{t.nav.changePassword}</span>
+              </button>
+              <button
+                onClick={handleLogout}
+                className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-rose-400 hover:text-on-accent hover:bg-rose-500/80 border border-rose-500/20 transition-all duration-300 whitespace-nowrap group"
+                title={t.nav.logout}
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden 2xl:inline">{t.nav.logout}</span>
+              </button>
+            </div>
           ) : (
             <Link
               href="/login"
@@ -191,6 +280,17 @@ function NavigationContent() {
               <span>{t.nav.login}</span>
             </Link>
           )}
+
+          {/* Collapse bar to small floating icon */}
+          <button
+            type="button"
+            onClick={() => setNavCollapsed(true)}
+            title={t.nav.hideBar}
+            aria-label={t.nav.hideBar}
+            className="p-2 rounded-xl bg-white/[0.05] border border-white/10 text-slate-300 hover:text-white transition-all"
+          >
+            <PanelTopClose className="w-4 h-4" />
+          </button>
 
           {/* Mobile menu trigger */}
           <button

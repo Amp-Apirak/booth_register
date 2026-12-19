@@ -11,7 +11,10 @@ export const prizes: typeof Th = {
     template: 'Template',
     exportExcel: 'Export Excel',
     add: 'Add prize',
+    saveAll: 'Save all',
   },
+  previewTitle: 'Draft preview (how prizes will appear on the Lucky Draw page)',
+  previewDraftBadge: 'Draft (unsaved)',
   excelHint: {
     download: 'Download the',
     guideSheet: (sheet: string) => `(with a "${sheet}" sheet) or edit a file from`,

@@ -6,17 +6,19 @@ import api, { Participant, LuckyDrawWinner, Prize } from '@/lib/api';
 import { useT } from '@/contexts/PreferencesContext';
 import StaffGate from '@/components/StaffGate';
 import { acquireSocket, releaseSocket } from '@/lib/socket';
-import { 
-  Sparkles, 
-  Trophy, 
-  Gift, 
-  RotateCw, 
-  Users, 
-  Building, 
+import {
+  Sparkles,
+  Trophy,
+  Gift,
+  RotateCw,
+  Users,
+  Building,
   Crown,
   Volume2,
   VolumeX,
-  Clock
+  Clock,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 
 type DrawData = { eligible: Participant[]; prizeItems: Prize[]; past: Awaited<ReturnType<typeof api.getLuckyDrawWinners>> };
@@ -48,6 +50,8 @@ function LuckyDrawPageContent() {
   const [selectedPrizeId, setSelectedPrizeId] = useState<number | undefined>();
   const [winners, setWinners] = useState<LuckyDrawWinner[]>([]);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const arenaRef = useRef<HTMLDivElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rollTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
@@ -69,6 +73,21 @@ function LuckyDrawPageContent() {
   const loadDrawData = useCallback(() => fetchDrawData().then(applyDrawData), [applyDrawData]);
 
   useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) setIsFullscreen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullscreen(false);
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
     let active = true;
     fetchDrawData().then((data) => { if (active) applyDrawData(data); });
     return () => { active = false; };
@@ -83,12 +102,22 @@ function LuckyDrawPageContent() {
       if (sections.includes('attendees')) setWinner(null);
       if (sections.includes('attendees') || sections.includes('prizes')) loadDrawData();
     };
-    const onLiveChange = () => {
-      loadDrawData();
+    const onParticipantsChange = () => {
+      api.getEligibleLuckyDraw().then((eligible) => {
+        if (mountedRef.current) setParticipants(eligible);
+      });
+    };
+    const onPrizesChange = () => {
+      api.getPrizes(true).then((prizeItems) => {
+        if (!mountedRef.current) return;
+        const availablePrizes = prizeItems.filter(p => (p.remaining_count ?? p.quantity) > 0);
+        setPrizes(availablePrizes);
+        setSelectedPrizeId(current => (availablePrizes.some(p => p.prize_id === current) ? current : availablePrizes[0]?.prize_id));
+      });
     };
     socket.on('data:reset', onReset);
-    socket.on('overview:update', onLiveChange);
-    socket.on('prizes:update', onLiveChange);
+    socket.on('overview:update', onParticipantsChange);
+    socket.on('prizes:update', onPrizesChange);
     return () => {
       mountedRef.current = false;
       if (rollTimerRef.current !== null) {
@@ -96,12 +125,12 @@ function LuckyDrawPageContent() {
         rollTimerRef.current = null;
       }
       if (audioCtxRef.current) {
-        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current.close().catch(() => { });
         audioCtxRef.current = null;
       }
       socket.off('data:reset', onReset);
-      socket.off('overview:update', onLiveChange);
-      socket.off('prizes:update', onLiveChange);
+      socket.off('overview:update', onParticipantsChange);
+      socket.off('prizes:update', onPrizesChange);
       releaseSocket();
     };
   }, [loadDrawData]);
@@ -114,7 +143,7 @@ function LuckyDrawPageContent() {
       audioCtxRef.current = new AudioCtx();
     }
     if (audioCtxRef.current.state === 'suspended') {
-      audioCtxRef.current.resume().catch(() => {});
+      audioCtxRef.current.resume().catch(() => { });
     }
     return audioCtxRef.current;
   };
@@ -173,10 +202,10 @@ function LuckyDrawPageContent() {
       },
     );
 
-    // Dynamic slot roller animation (~2.4s minimum so both control & LED screens build excitement together)
-    let iterations = 0;
-    const minIterations = 22;
-    let speed = 55;
+    // Dynamic slot roller animation: 15 seconds with cubic ease-out deceleration
+    const SPIN_DURATION_MS = 15_000;
+    const startTime = Date.now();
+    let lastIdx = -1;
 
     const finishSuccess = (result: LuckyDrawWinner) => {
       if (!mountedRef.current) return;
@@ -206,19 +235,26 @@ function LuckyDrawPageContent() {
         finishError(apiError);
         return;
       }
-      if (settled && apiResult && iterations >= minIterations) {
+      const elapsed = Date.now() - startTime;
+      if (settled && apiResult && elapsed >= SPIN_DURATION_MS) {
         finishSuccess(apiResult);
         return;
       }
 
-      const randomIdx = Math.floor(Math.random() * participants.length);
+      let randomIdx = Math.floor(Math.random() * participants.length);
+      if (participants.length > 1 && randomIdx === lastIdx) {
+        randomIdx = (randomIdx + 1) % participants.length;
+      }
+      lastIdx = randomIdx;
       setCurrentName(participants[randomIdx].name);
       setCurrentCompany(participants[randomIdx].company);
       playSound('tick');
-      iterations++;
 
-      speed = Math.min(180, speed + 5);
-      rollTimerRef.current = window.setTimeout(rollStep, speed);
+      const progress = Math.min(1, elapsed / SPIN_DURATION_MS);
+      const nextDelay = Math.round(55 + Math.pow(progress, 3) * 420);
+      const remaining = SPIN_DURATION_MS - elapsed;
+      const delay = remaining > 0 ? Math.min(nextDelay, Math.max(40, remaining)) : 80;
+      rollTimerRef.current = window.setTimeout(rollStep, delay);
     };
 
     rollStep();
@@ -245,9 +281,8 @@ function LuckyDrawPageContent() {
         <div className="flex items-center gap-3">
           <button
             onClick={() => setSoundEnabled(!soundEnabled)}
-            className={`p-2.5 rounded-xl border transition-all ${
-              soundEnabled ? 'bg-white/[0.05] border-white/10 text-cyan-400' : 'bg-white/[0.02] border-white/5 text-slate-500'
-            }`}
+            className={`p-2.5 rounded-xl border transition-all ${soundEnabled ? 'bg-white/[0.05] border-white/10 text-cyan-400' : 'bg-white/[0.02] border-white/5 text-slate-500'
+              }`}
             title={soundEnabled ? t.luckyDraw.soundOff : t.luckyDraw.soundOn}
           >
             {soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
@@ -271,13 +306,12 @@ function LuckyDrawPageContent() {
             <button
               key={prize.prize_id}
               onClick={() => setSelectedPrizeId(prize.prize_id)}
-              className={`p-3 rounded-2xl text-left transition-all flex items-center gap-3 ${
-                selectedPrize.prize_id === prize.prize_id
-                  ? 'bg-gradient-to-r from-purple-600/70 to-pink-600/60 text-on-accent shadow-lg shadow-purple-500/25 border border-purple-300/50 scale-[1.02]'
-                  : 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.08] hover:text-white border border-white/5'
-              }`}
+              className={`p-3 rounded-2xl text-left transition-all flex items-center gap-3 ${selectedPrize.prize_id === prize.prize_id
+                ? 'bg-gradient-to-r from-purple-600/70 to-pink-600/60 text-on-accent shadow-lg shadow-purple-500/25 border border-purple-300/50 scale-[1.02]'
+                : 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.08] hover:text-white border border-white/5'
+                }`}
             >
-              <div className="w-14 h-14 rounded-xl bg-black/20 shrink-0 flex items-center justify-center overflow-hidden">{prize.image ? <img src={prize.image} alt="" className="w-full h-full object-contain p-1"/> : <Gift className="w-6 h-6 text-fuchsia-300"/>}</div>
+              <div className="w-14 h-14 rounded-xl bg-black/20 shrink-0 flex items-center justify-center overflow-hidden">{prize.image ? <img src={prize.image} alt="" className="w-full h-full object-contain p-1" /> : <Gift className="w-6 h-6 text-fuchsia-300" />}</div>
               <span className="min-w-0"><strong className="block text-sm truncate">{prize.name}</strong><small className="text-[11px] opacity-70">{t.luckyDraw.prizes.remaining(prize.remaining_count ?? prize.quantity)}</small></span>
             </button>
           ))}
@@ -286,15 +320,43 @@ function LuckyDrawPageContent() {
       </div>
 
       {/* ── 3D Stadium Stage Screen ── */}
-      <div className="lucky-draw-arena glass-panel-glow rounded-[2rem] min-h-[560px] p-8 sm:p-14 border border-purple-400/35 text-center relative overflow-hidden shadow-[0_30px_100px_rgba(126,34,206,.28)] card-3d flex flex-col justify-center">
+      <div
+        ref={arenaRef}
+        className={`lucky-draw-arena glass-panel-glow p-8 sm:p-14 border border-purple-400/35 text-center overflow-hidden shadow-[0_30px_100px_rgba(126,34,206,.28)] flex flex-col justify-center ${
+          isFullscreen
+            ? 'fixed inset-0 z-50 rounded-none min-h-screen overflow-y-auto bg-[#070b18]/95 backdrop-blur-2xl'
+            : 'relative rounded-[2rem] min-h-[560px] card-3d'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={async () => {
+            const next = !isFullscreen;
+            setIsFullscreen(next);
+            try {
+              if (next && arenaRef.current?.requestFullscreen && !document.fullscreenElement) {
+                await arenaRef.current.requestFullscreen();
+              } else if (!next && document.fullscreenElement) {
+                await document.exitFullscreen();
+              }
+            } catch {
+              // CSS fixed-inset fullscreen fallback already active
+            }
+          }}
+          className="absolute top-5 right-5 z-30 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-xs font-semibold text-slate-200 transition-all backdrop-blur-md"
+          title={isFullscreen ? t.luckyDraw.stage.exitFullscreen : t.luckyDraw.stage.fullscreen}
+        >
+          {isFullscreen ? <Minimize2 className="w-4 h-4 text-cyan-300" /> : <Maximize2 className="w-4 h-4 text-purple-300" />}
+          <span>{isFullscreen ? t.luckyDraw.stage.exitFullscreen : t.luckyDraw.stage.fullscreen}</span>
+        </button>
         <div className="absolute inset-0 lucky-arena-grid opacity-25 pointer-events-none" />
-        <div className="lucky-beam lucky-beam-left absolute pointer-events-none"/><div className="lucky-beam lucky-beam-right absolute pointer-events-none"/>
+        <div className="lucky-beam lucky-beam-left absolute pointer-events-none" /><div className="lucky-beam lucky-beam-right absolute pointer-events-none" />
         <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-bl from-pink-500/20 via-purple-600/20 to-transparent rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-80 h-80 bg-gradient-to-tr from-indigo-500/20 via-cyan-600/20 to-transparent rounded-full blur-3xl pointer-events-none" />
 
         {winner ? (
           <div className="space-y-6 animate-bounce-in">
-            {selectedPrize.image && <div className="w-40 h-40 mx-auto"><img src={selectedPrize.image} alt={selectedPrize.name} className="w-full h-full object-contain drop-shadow-[0_20px_30px_rgba(251,191,36,.3)]"/></div>}
+            {selectedPrize.image && <div className="w-40 h-40 mx-auto"><img src={selectedPrize.image} alt={selectedPrize.name} className="w-full h-full object-contain drop-shadow-[0_20px_30px_rgba(251,191,36,.3)]" /></div>}
             <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-amber-400 to-yellow-600 p-0.5 mx-auto shadow-2xl shadow-yellow-500/30">
               <div className="w-full h-full bg-surface-2 rounded-[22px] flex items-center justify-center text-amber-400">
                 <Crown className="w-10 h-10" />
@@ -324,15 +386,15 @@ function LuckyDrawPageContent() {
         ) : (
           <div className="space-y-6 relative z-10">
             <div className="lucky-prize-orbit w-44 h-44 sm:w-56 sm:h-56 rounded-full border border-dashed border-purple-300/35 flex items-center justify-center mx-auto relative">
-              <div className="absolute inset-4 rounded-full border-2 border-dotted border-cyan-300/25"/>
-              <div className="lucky-prize-float w-[72%] h-[72%] relative z-10 flex items-center justify-center">{selectedPrize.image ? <img src={selectedPrize.image} alt={selectedPrize.name} className="w-full h-full object-contain drop-shadow-[0_18px_25px_rgba(0,0,0,.5)]"/> : <Trophy className="w-20 h-20 text-amber-300" />}</div>
+              <div className="absolute inset-4 rounded-full border-2 border-dotted border-cyan-300/25" />
+              <div className="lucky-prize-float w-[72%] h-[72%] relative z-10 flex items-center justify-center">{selectedPrize.image ? <img src={selectedPrize.image} alt={selectedPrize.name} className="w-full h-full object-contain drop-shadow-[0_18px_25px_rgba(0,0,0,.5)]" /> : <Trophy className="w-20 h-20 text-amber-300" />}</div>
             </div>
 
             <div className="space-y-2">
               <h3 className="text-xs font-mono tracking-widest text-purple-300 uppercase">
                 {spinning ? 'SPINNING CYBER WHEEL...' : 'READY FOR LUCKY DRAW'}
               </h3>
-              
+
               {currentName ? (
                 <div className="space-y-1 animate-pulse">
                   <h2 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight break-words">
@@ -348,19 +410,24 @@ function LuckyDrawPageContent() {
         )}
 
         {/* Action Spin Button */}
-        <div className="pt-8">
+        <div className="pt-8 space-y-3">
           <button
             onClick={handleSpin}
             disabled={spinning || participants.length === 0 || prizes.length === 0}
             className={`px-10 py-4 rounded-2xl text-base sm:text-lg font-extrabold transition-all shadow-2xl flex items-center justify-center gap-3 mx-auto ${
-              spinning
-                ? 'bg-white/[0.05] text-slate-500 cursor-not-allowed border border-white/5'
+              spinning || participants.length === 0 || prizes.length === 0
+                ? 'bg-white/[0.05] text-slate-500 cursor-not-allowed border border-white/10 opacity-60'
                 : 'bg-gradient-to-r from-purple-600 via-pink-600 to-amber-500 hover:from-purple-500 hover:to-amber-400 text-on-accent shadow-purple-600/40 hover:scale-105 active:scale-95 border border-white/20'
             }`}
           >
             <RotateCw className={`w-5 h-5 ${spinning ? 'animate-spin' : ''}`} />
             <span>{spinning ? t.luckyDraw.stage.spinning : t.luckyDraw.stage.spin}</span>
           </button>
+          {!spinning && participants.length === 0 && (
+            <p className="text-sm text-amber-300/90 font-medium">
+              {t.luckyDraw.errors.NO_ELIGIBLE_PARTICIPANTS}
+            </p>
+          )}
         </div>
       </div>
 
@@ -378,8 +445,8 @@ function LuckyDrawPageContent() {
 
           <div className="relative space-y-4">
             {winners.map((w, idx) => (
-              <div 
-                key={idx} 
+              <div
+                key={idx}
                 className="winner-log-card group flex flex-col md:flex-row md:items-center justify-between gap-5 p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-amber-500/[.07] via-white/[.045] to-purple-500/[.06] border border-amber-200/10 hover:border-amber-200/30 transition-all"
                 style={{ animationDelay: `${idx * 100}ms` }}
               >
@@ -389,7 +456,7 @@ function LuckyDrawPageContent() {
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-xl sm:text-2xl font-extrabold text-white truncate group-hover:text-amber-100 transition-colors">{w.fullname}</h4>
-                    <p className="text-base sm:text-lg text-slate-300 mt-1 flex items-center gap-2"><Building className="w-4 h-4 text-cyan-300 shrink-0"/><span className="truncate">{w.company || t.luckyDraw.winners.noCompany}</span></p>
+                    <p className="text-base sm:text-lg text-slate-300 mt-1 flex items-center gap-2"><Building className="w-4 h-4 text-cyan-300 shrink-0" /><span className="truncate">{w.company || t.luckyDraw.winners.noCompany}</span></p>
                   </div>
                 </div>
 

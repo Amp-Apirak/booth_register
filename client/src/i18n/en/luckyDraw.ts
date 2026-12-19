@@ -18,6 +18,8 @@ export const luckyDraw: typeof Th = {
     readyRemaining: (n: number) => `Ready to draw · ${n} left`,
     spin: 'SPIN • Draw a winner',
     spinning: 'Drawing a name...',
+    fullscreen: 'Fullscreen',
+    exitFullscreen: 'Exit fullscreen',
   },
   errors: {
     title: 'The draw did not run',

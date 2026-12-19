@@ -5,7 +5,7 @@ const { JWT_SECRET } = require('../middlewares/authMiddleware');
 
 /** The tables the server creates or migrates on start (schema.sql only runs on a new database) */
 async function initTables() {
-  for (const name of ['settingsRepository', 'agendaRepository', 'prizeRepository', 'organizationTypeRepository']) {
+  for (const name of ['settingsRepository', 'participantRepository', 'agendaRepository', 'prizeRepository', 'organizationTypeRepository']) {
     await require(`../repositories/${name}`).initTable();
   }
 }

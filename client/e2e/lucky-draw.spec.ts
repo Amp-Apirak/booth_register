@@ -17,9 +17,11 @@ test.beforeAll(async ({ request }) => {
     data: { name: PRIZE, code: '', description: 'Playwright test prize', image: '', quantity: 1, is_active: true },
   });
   expect(res.status()).toBe(201);
-  // at least one person who can win
-  const guest = await createParticipant(request, admin);
-  await request.post(`${API}/api/v1/checkin`, { headers: auth(admin), data: { ticket_code: guest.ticket_code } });
+  // two checked-in people so one remains eligible for the second (sold-out) spin check
+  for (let i = 0; i < 2; i++) {
+    const guest = await createParticipant(request, admin);
+    await request.post(`${API}/api/v1/checkin`, { headers: auth(admin), data: { ticket_code: guest.ticket_code } });
+  }
 });
 
 test.afterAll(async ({ request }) => {
@@ -42,7 +44,7 @@ test('spin → winner on the control page and on the LED at once; the prize cann
   const spin = control.getByRole('button', { name: /SPIN/ });
   await spin.click();
 
-  await expect(control.getByText('LUCKY WINNER ANNOUNCED!')).toBeVisible({ timeout: 20_000 });
+  await expect(control.getByText('LUCKY WINNER ANNOUNCED!')).toBeVisible({ timeout: 40_000 });
   const [winner] = await sql<{ name: string }>(
     'SELECT p.fullname AS name FROM lucky_draw_winners w JOIN participants p ON p.participant_id = w.participant_id WHERE w.prize_name = $1',
     [PRIZE],

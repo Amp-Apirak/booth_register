@@ -19,10 +19,10 @@ https://<DOMAIN>
 ```bash
 git clone -b Dev https://github.com/Amp-Apirak/booth_register.git
 cd booth_register/deploy/docker
-cp .env.example .env          # แก้ DOMAIN, DB_PASSWORD (openssl rand -hex 24), JWT_SECRET (openssl rand -hex 32)
+cp .env.example .env          # แก้ DOMAIN, DB_PASSWORD, JWT_SECRET, DEFAULT_ADMIN_PASSWORD, DEFAULT_STAFF_PASSWORD
 docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml exec server node scripts/create-admin.js admin '<รหัสผ่าน>' Admin "System Admin"
 ```
+*(หากตั้งค่า `DEFAULT_ADMIN_PASSWORD` และ `DEFAULT_STAFF_PASSWORD` ใน `.env` แล้ว ระบบจะสร้างบัญชีหลัก `admin` และ `User` ให้อัตโนมัติตอนเปิดเครื่อง และจะไม่ถูกลบเมื่อกดรีเซ็ตทั้งระบบ)*
 
 อัปเดตโค้ด: `git pull && docker compose -f docker-compose.prod.yml up -d --build`
 สำรองข้อมูล: `docker compose -f docker-compose.prod.yml exec database pg_dump -U event_admin booth_register_db | gzip > backup_$(date +%F).sql.gz`
@@ -33,9 +33,9 @@ docker compose -f docker-compose.prod.yml exec server node scripts/create-admin.
 
 ```bash
 cd /usr/app/booth_register && git pull
-DOMAIN=event-bbk.com ./deploy/k8s/deploy.sh
-kubectl -n booth exec -it deploy/booth-server -- node scripts/create-admin.js admin '<รหัสผ่าน>' Admin "System Admin"   # ครั้งแรกครั้งเดียว
+DOMAIN=event-bbk.com DEFAULT_ADMIN_PASSWORD='<รหัสผ่าน_admin>' DEFAULT_STAFF_PASSWORD='<รหัสผ่าน_User>' ./deploy/k8s/deploy.sh
 ```
+*(หรือหากสร้าง secret `booth-server-env` ไว้แล้ว สามารถเพิ่ม/แก้ไข `DEFAULT_ADMIN_PASSWORD` และ `DEFAULT_STAFF_PASSWORD` ด้วย `kubectl -n booth edit secret booth-server-env` แล้ว `kubectl -n booth rollout restart deploy/booth-server`)*
 
 สคริปต์ทำ: build image ด้วย podman → import เข้า k3s (ไม่ใช้ registry) → สร้าง namespace `booth`, secret (สุ่มรหัสให้ครั้งแรกครั้งเดียว), เพิ่ม listener `event-bbk.com` ใน Gateway `ingressgateway` → ออก SSL (Let's Encrypt) → deploy → รอจนพร้อม · รันซ้ำเพื่ออัปเดตได้ ข้อมูลไม่หาย
 
@@ -66,6 +66,7 @@ kubectl -n booth create job --from=cronjob/booth-db-backup backup-now   # สำ
 
 | รอบ | สิ่งที่ server เพิ่มให้เอง | หลังอัปเดตให้ทำ |
 |---|---|---|
+| 2026-12-19 | คอลัมน์ `participants.custom_fields` (JSONB), settings ธีม/หน้าลงทะเบียน/ขนาดโลโก้, ระบบบัญชีหลักป้องกันการลบ (`admin` และ `User`) + หน้าจัดการบัญชีใน `/settings?tab=backup` + ปุ่มเปลี่ยนรหัสผ่าน | เพิ่ม `DEFAULT_ADMIN_PASSWORD` และ `DEFAULT_STAFF_PASSWORD` (ยาว 8+ ตัวอักษร) ใน `.env` หรือ `booth-server-env` secret แล้ว restart server · บัญชี `admin` และ `User` จะถูกสร้างและคืนค่ารหัสตั้งต้นให้อัตโนมัติเมื่อกดรีเซ็ตทั้งระบบ |
 | 2026-09-26 (รอบ 3) | ไม่มีตาราง/คอลัมน์ใหม่ · endpoint `GET /events/:id/reset-summary`, `POST /events/:id/reset` (Admin) | เปิด `/settings?tab=backup` ตรวจว่าจำนวนข้อมูลแต่ละหมวดตรง · **ก่อนกดรีเซ็ตบน production ให้สำรองทันที** `kubectl -n booth create job --from=cronjob/booth-db-backup backup-now` (หรือ `pg_dump` ด้านบน) เพราะรีเซ็ตแล้วกู้จากหน้าเว็บไม่ได้ |
 | 2026-09-26 | คอลัมน์ `checkins.scanned_by` เริ่มถูกบันทึก (มีอยู่แล้วใน schema) · env `TRUST_PROXY=1` (อยู่ใน `server.yaml` / `docker-compose.prod.yml` แล้ว) | ตั้ง role บัญชี: ผู้ที่ต้องตั้งค่าระบบ = Admin, เจ้าหน้าที่หน้างาน = Staff (`create-admin.js`) · ทดสอบลงทะเบียนแล้วตรวจอีเมลตั๋วว่าเป็นชื่อ/วัน/สถานที่ของงานจริง |
 | 2026-09-25 | ตาราง `organization_types` (+ 6 ประเภทเริ่มต้น), คอลัมน์ `organization_type_id`, `organization_type_other` ใน `participants` | เปิด `/settings?tab=organizations` ตรวจรายการประเภทองค์กร · ผู้ลงทะเบียนเดิมเป็น "ไม่ระบุ" (เลือกแทนได้ในแดชบอร์ด) · ช่องประเภทองค์กรในหน้าลงทะเบียนกลายเป็นช่องบังคับ |

@@ -8,6 +8,7 @@ const agendaController = require('../controllers/agendaController');
 const prizeController = require('../controllers/prizeController');
 const organizationTypeController = require('../controllers/organizationTypeController');
 const resetController = require('../controllers/resetController');
+const userController = require('../controllers/userController');
 const { verifyToken, requireRole } = require('../middlewares/authMiddleware');
 
 // Access levels (ADR-0015): public · staff (any login: Admin or Staff) · admin (Admin only)
@@ -18,6 +19,14 @@ const admin = [verifyToken, requireRole('Admin')];
 // Auth Routes
 // ─────────────────────────────────────────────────
 router.post('/login', authController.login);
+router.put('/auth/change-password', staff, authController.changePassword);
+
+// Staff/Admin account management (Admin only; protected 'admin' & 'staff' cannot be deleted)
+router.get('/users', admin, (req, res) => userController.list(req, res));
+router.post('/users', admin, (req, res) => userController.create(req, res));
+router.put('/users/:id/password', admin, (req, res) => userController.resetPassword(req, res));
+router.put('/users/:id/status', admin, (req, res) => userController.setStatus(req, res));
+router.delete('/users/:id', admin, (req, res) => userController.remove(req, res));
 
 // ─────────────────────────────────────────────────
 // REQ-01, REQ-02, REQ-03: Self-Registration + PDPA Consent + QR Ticket Email

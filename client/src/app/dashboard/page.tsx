@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import * as htmlToImage from 'html-to-image';
 import { QRCodeSVG } from 'qrcode.react';
 import Swal from 'sweetalert2';
-import api, { CheckInError, OrganizationType, Participant, formatEventDateRange, formatEventTimeRange, formatEventLocation } from '@/lib/api';
+import api, { CheckInError, OrganizationType, Participant, formatEventDateRange, formatEventTimeRange, formatEventLocation, parseBaseFields, parseCustomFields } from '@/lib/api';
+import CustomFieldsInputs from '@/components/CustomFieldsInputs';
 import { orgKeyColor, orgTypeName, participantOrgKey } from '@/lib/orgTypes';
 import OrganizationTypeField, { OrgChoice, orgChoiceOf } from '@/components/OrganizationTypeField';
 import AnalyticsPanel from '@/components/analytics/AnalyticsPanel';
@@ -19,7 +20,8 @@ import ParticipantImportModal from '@/components/ParticipantImportModal';
 import StaffGate from '@/components/StaffGate';
 import { useStaffSession } from '@/lib/staffSession';
 import { 
-  LayoutDashboard, 
+  LayoutDashboard,
+  SlidersHorizontal,
   Users, 
   UserCheck, 
   Clock, 
@@ -102,6 +104,7 @@ function DashboardContent() {
     phone: '',
     profile_picture: '',
     attendee_type: 'General',
+    custom_fields: {} as Record<string, string | string[]>,
   });
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingAttendee, setEditingAttendee] = useState<Participant | null>(null);
@@ -111,6 +114,28 @@ function DashboardContent() {
   const { isAdmin } = useStaffSession();
   // after the first `participants:update` the live list (check-ins at the gate, other staff) is the source
   const list = liveParticipants ?? participants;
+  const baseFields = useMemo(() => parseBaseFields(settings.registration_base_fields), [settings.registration_base_fields]);
+  const customFields = useMemo(() => parseCustomFields(settings.registration_custom_fields), [settings.registration_custom_fields]);
+  const [hiddenCols, setHiddenCols] = useState<Record<string, boolean>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const saved = localStorage.getItem('dashboard_hidden_cols');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [colPickerOpen, setColPickerOpen] = useState(false);
+  const toggleCol = (colKey: string) => {
+    setHiddenCols((prev) => {
+      const next = { ...prev, [colKey]: !prev[colKey] };
+      try { localStorage.setItem('dashboard_hidden_cols', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+  const isColVisible = (colKey: string) => !hiddenCols[colKey];
+  const visibleCustomFields = customFields.filter((cf) => isColVisible(`cf:${cf.key}`));
+  const totalColCount = 2 + (isColVisible('company') ? 1 : 0) + (isColVisible('orgType') ? 1 : 0) + (isColVisible('status') ? 1 : 0) + (isColVisible('registeredAt') ? 1 : 0) + visibleCustomFields.length;
 
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
@@ -198,7 +223,7 @@ function DashboardContent() {
       if (created) {
         setParticipants(prev => [created, ...prev]);
         setIsAddModalOpen(false);
-        setNewAttendee({ name: '', company: '', position: '', email: '', phone: '', profile_picture: '', attendee_type: 'General' });
+        setNewAttendee({ name: '', company: '', position: '', email: '', phone: '', profile_picture: '', attendee_type: 'General', custom_fields: {} });
         setNewOrg({ choice: null, other: '' });
       }
     } finally {
@@ -208,7 +233,7 @@ function DashboardContent() {
 
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingAttendee?.name || !editingAttendee?.company) return;
+    if (!editingAttendee?.name) return;
 
     setActionLoading(true);
     try {
@@ -597,6 +622,42 @@ function DashboardContent() {
               {f === 'all' ? t.common.all : f === 'Pending' ? t.common.status.pending : t.common.status.checkedIn}
             </button>
           ))}
+
+          {/* Column Visibility Picker */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setColPickerOpen((o) => !o)}
+              className="px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] border border-white/10 inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
+              <span>{t.dashboard.columns.button}</span>
+            </button>
+            {colPickerOpen && (
+              <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-surface-2 border border-white/15 shadow-2xl p-3 z-40 space-y-2">
+                <div className="text-xs font-bold text-slate-300 pb-1.5 border-b border-white/10">{t.dashboard.columns.title}</div>
+                <div className="space-y-1 max-h-64 overflow-y-auto text-xs">
+                  {([
+                    ['company', t.dashboard.table.companyPosition],
+                    ['orgType', t.orgTypes.column],
+                    ['status', t.dashboard.table.status],
+                    ['registeredAt', t.dashboard.table.registeredAt],
+                    ...customFields.map((cf) => [`cf:${cf.key}`, cf.label] as [string, string]),
+                  ] as [string, string][]).map(([key, label]) => (
+                    <label key={key} className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-white/5 cursor-pointer text-slate-200">
+                      <input
+                        type="checkbox"
+                        checked={isColVisible(key)}
+                        onChange={() => toggleCol(key)}
+                        className="w-3.5 h-3.5 accent-cyan-400"
+                      />
+                      <span className="truncate">{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -644,37 +705,48 @@ function DashboardContent() {
 
         <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-white/[0.02] border-b border-white/10 text-slate-400 font-mono uppercase tracking-wider text-xs">
+            <thead className="bg-white/[0.04] border-b-2 border-white/15 text-slate-200 font-bold tracking-wide text-sm">
               <tr>
                 <th className="px-4 py-4 cursor-pointer hover:bg-white/5 transition-colors whitespace-nowrap" onClick={() => handleSort('name')}>
                   {t.dashboard.table.attendee} <SortIcon active={sortColumn === 'name'} direction={sortDirection} />
                 </th>
-                <th className="px-4 py-4 cursor-pointer hover:bg-white/5 transition-colors whitespace-nowrap" onClick={() => handleSort('company')}>
-                  {t.dashboard.table.companyPosition} <SortIcon active={sortColumn === 'company'} direction={sortDirection} />
-                </th>
-                <th className="px-4 py-4 cursor-pointer hover:bg-white/5 transition-colors whitespace-nowrap" onClick={() => handleSort('organization_type_id')}>
-                  {t.orgTypes.column} <SortIcon active={sortColumn === 'organization_type_id'} direction={sortDirection} />
-                </th>
-                <th className="px-4 py-4 cursor-pointer hover:bg-white/5 transition-colors whitespace-nowrap" onClick={() => handleSort('status')}>
-                  {t.dashboard.table.status} <SortIcon active={sortColumn === 'status'} direction={sortDirection} />
-                </th>
-                <th className="px-4 py-4 cursor-pointer hover:bg-white/5 transition-colors whitespace-nowrap" onClick={() => handleSort('registered_at')}>
-                  {t.dashboard.table.registeredAt} <SortIcon active={sortColumn === 'registered_at'} direction={sortDirection} />
-                </th>
+                {isColVisible('company') && (
+                  <th className="px-4 py-4 cursor-pointer hover:bg-white/5 transition-colors whitespace-nowrap" onClick={() => handleSort('company')}>
+                    {t.dashboard.table.companyPosition} <SortIcon active={sortColumn === 'company'} direction={sortDirection} />
+                  </th>
+                )}
+                {isColVisible('orgType') && (
+                  <th className="px-4 py-4 cursor-pointer hover:bg-white/5 transition-colors whitespace-nowrap" onClick={() => handleSort('organization_type_id')}>
+                    {t.orgTypes.column} <SortIcon active={sortColumn === 'organization_type_id'} direction={sortDirection} />
+                  </th>
+                )}
+                {isColVisible('status') && (
+                  <th className="px-4 py-4 cursor-pointer hover:bg-white/5 transition-colors whitespace-nowrap" onClick={() => handleSort('status')}>
+                    {t.dashboard.table.status} <SortIcon active={sortColumn === 'status'} direction={sortDirection} />
+                  </th>
+                )}
+                {isColVisible('registeredAt') && (
+                  <th className="px-4 py-4 cursor-pointer hover:bg-white/5 transition-colors whitespace-nowrap" onClick={() => handleSort('registered_at')}>
+                    {t.dashboard.table.registeredAt} <SortIcon active={sortColumn === 'registered_at'} direction={sortDirection} />
+                  </th>
+                )}
+                {visibleCustomFields.map((cf) => (
+                  <th key={cf.key} className="px-4 py-4 whitespace-nowrap">{cf.label}</th>
+                ))}
                 <th className="px-4 py-4 text-right sticky-actions">{t.dashboard.table.actions}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.05]">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={totalColCount} className="px-4 py-12 text-center text-slate-500">
                     <span className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin inline-block mr-2" />
                     {t.dashboard.table.loading}
                   </td>
                 </tr>
               ) : paginatedParticipants.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={totalColCount} className="px-4 py-12 text-center text-slate-500">
                     {t.dashboard.table.empty}
                   </td>
                 </tr>
@@ -694,39 +766,76 @@ function DashboardContent() {
                               </span>
                               {renderVip(p)}
                             </div>
-                            {p.email && <span className="text-slate-400 text-sm font-mono">{p.email}</span>}
-                            {p.phone && <span className="text-slate-500 text-xs font-mono block mt-0.5">{p.phone}</span>}
+                            {p.email && <span className="text-slate-300 text-sm font-mono">{p.email}</span>}
+                            {p.phone && <span className="text-slate-400 text-xs font-mono block mt-0.5">{p.phone}</span>}
+                            {p.custom_fields && Object.keys(p.custom_fields).length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 mt-1.5">
+                                {Object.entries(p.custom_fields).map(([k, v]) => {
+                                  const display = Array.isArray(v) ? v.join(', ') : String(v || '');
+                                  if (!display || display.startsWith('data:image/')) return null;
+                                  return (
+                                    <span key={k} className="px-2 py-0.5 rounded-md bg-cyan-500/10 border border-cyan-400/25 text-cyan-200 text-xs font-medium">
+                                      {display}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>
 
                       {/* Company & Position */}
-                      <td className="px-4 py-4 min-w-[180px]">
-                        <span className="font-semibold text-slate-200 block text-base">{p.company}</span>
-                        {p.position && (
-                          <span className="text-indigo-400 font-mono text-sm uppercase tracking-wider block mt-1">
-                            {p.position}
-                          </span>
-                        )}
-                      </td>
+                      {isColVisible('company') && (
+                        <td className="px-4 py-4 min-w-[180px]">
+                          <span className="font-semibold text-slate-200 block text-base">{p.company}</span>
+                          {p.position && (
+                            <span className="text-indigo-400 font-mono text-sm uppercase tracking-wider block mt-1">
+                              {p.position}
+                            </span>
+                          )}
+                        </td>
+                      )}
 
                       {/* Organization type — staff can choose on the attendee's behalf */}
-                      <td className="px-4 py-4 whitespace-nowrap">
-                        {renderOrgSelect(p, 'w-40')}
-                      </td>
+                      {isColVisible('orgType') && (
+                        <td className="px-4 py-4 whitespace-nowrap">
+                          {renderOrgSelect(p, 'w-40')}
+                        </td>
+                      )}
 
                       {/* Status Tag */}
-                      <td className="px-4 py-4 whitespace-nowrap">
-                        {renderStatus(isChecked)}
-                      </td>
+                      {isColVisible('status') && (
+                        <td className="px-4 py-4 whitespace-nowrap">
+                          {renderStatus(isChecked)}
+                        </td>
+                      )}
 
                       {/* Registered At & Ticket Code */}
-                      <td className="px-4 py-4 whitespace-nowrap">
-                        <div className="text-slate-300 text-sm mb-1">
-                          {p.registered_at ? new Date(p.registered_at).toLocaleString(t.common.locale) : '-'}
-                        </div>
-                        {renderTicketCode(p)}
-                      </td>
+                      {isColVisible('registeredAt') && (
+                        <td className="px-4 py-4 whitespace-nowrap">
+                          <div className="text-slate-300 text-sm mb-1">
+                            {p.registered_at ? new Date(p.registered_at).toLocaleString(t.common.locale) : '-'}
+                          </div>
+                          {renderTicketCode(p)}
+                        </td>
+                      )}
+
+                      {/* Dynamic Custom Field Columns */}
+                      {visibleCustomFields.map((cf) => {
+                        const raw = p.custom_fields?.[cf.key];
+                        const val = Array.isArray(raw) ? raw.join(', ') : String(raw || '');
+                        return (
+                          <td key={cf.key} className="px-4 py-4 text-sm text-slate-200 whitespace-nowrap">
+                            {val.startsWith('data:image/') ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={val} alt={cf.label} className="w-10 h-10 rounded-lg object-cover border border-white/15" />
+                            ) : (
+                              <span>{val || '-'}</span>
+                            )}
+                          </td>
+                        );
+                      })}
 
                       {/* Quick Actions */}
                       <td className="px-4 py-4 text-right whitespace-nowrap sticky-actions">
@@ -930,6 +1039,17 @@ function DashboardContent() {
                 </div>
               </div>
 
+              {customFields.length > 0 && (
+                <div className="pt-3 border-t border-white/10">
+                  <CustomFieldsInputs
+                    idPrefix="add-cf"
+                    fields={customFields}
+                    values={newAttendee.custom_fields}
+                    onChange={(key, value) => setNewAttendee({ ...newAttendee, custom_fields: { ...newAttendee.custom_fields, [key]: value } })}
+                  />
+                </div>
+              )}
+
               <div className="pt-4 flex gap-3">
                 <button
                   type="button"
@@ -1021,7 +1141,7 @@ function DashboardContent() {
               </div>
 
               <div>
-                <label htmlFor="edit-name" className="block font-semibold text-slate-300 mb-1">{t.dashboard.form.name} *</label>
+                <label htmlFor="edit-name" className="block font-semibold text-slate-300 mb-1">{baseFields.fullname.label || t.dashboard.form.name} *</label>
                 <input
                   id="edit-name"
                   type="text"
@@ -1032,61 +1152,87 @@ function DashboardContent() {
                 />
               </div>
 
-              <div>
-                <label htmlFor="edit-company" className="block font-semibold text-slate-300 mb-1">{t.dashboard.form.company} *</label>
-                <input
-                  id="edit-company"
-                  type="text"
-                  required
-                  value={editingAttendee.company}
-                  onChange={(e) => setEditingAttendee({ ...editingAttendee, company: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
+              {(baseFields.company.enabled || Boolean(editingAttendee.company)) && (
+                <div>
+                  <label htmlFor="edit-company" className="block font-semibold text-slate-300 mb-1">{baseFields.company.label || t.dashboard.form.company}{baseFields.company.required ? ' *' : ''}</label>
+                  <input
+                    id="edit-company"
+                    type="text"
+                    required={baseFields.company.enabled && baseFields.company.required}
+                    value={editingAttendee.company}
+                    onChange={(e) => setEditingAttendee({ ...editingAttendee, company: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              )}
 
-              <div>
-                <label htmlFor="edit-position" className="block font-semibold text-slate-300 mb-1">{t.dashboard.form.position}</label>
-                <input
-                  id="edit-position"
-                  type="text"
-                  value={editingAttendee.position}
-                  onChange={(e) => setEditingAttendee({ ...editingAttendee, position: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
+              {(baseFields.position.enabled || Boolean(editingAttendee.position)) && (
+                <div>
+                  <label htmlFor="edit-position" className="block font-semibold text-slate-300 mb-1">{baseFields.position.label || t.dashboard.form.position}</label>
+                  <input
+                    id="edit-position"
+                    type="text"
+                    value={editingAttendee.position}
+                    onChange={(e) => setEditingAttendee({ ...editingAttendee, position: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              )}
 
-              <OrganizationTypeField
-                idPrefix="edit-org"
-                types={orgTypes}
-                choice={editOrg.choice}
-                other={editOrg.other}
-                onChange={(choice, other) => setEditOrg({ choice, other })}
-              />
+              {(baseFields.organization_type.enabled || editOrg.choice !== null) && (
+                <OrganizationTypeField
+                  idPrefix="edit-org"
+                  types={orgTypes}
+                  choice={editOrg.choice}
+                  other={editOrg.other}
+                  onChange={(choice, other) => setEditOrg({ choice, other })}
+                />
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="edit-email" className="block font-semibold text-slate-300 mb-1">{t.dashboard.form.email}</label>
-                  <input
-                    id="edit-email"
-                    type="email"
-                    value={editingAttendee.email || ''}
-                    onChange={(e) => setEditingAttendee({ ...editingAttendee, email: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                    placeholder="mail@corp.com"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="edit-phone" className="block font-semibold text-slate-300 mb-1">{t.dashboard.form.phone}</label>
-                  <input
-                    id="edit-phone"
-                    type="tel"
-                    value={editingAttendee.phone || ''}
-                    onChange={(e) => setEditingAttendee({ ...editingAttendee, phone: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                    placeholder="08x-xxx-xxxx"
-                  />
-                </div>
+                {(baseFields.email.enabled || Boolean(editingAttendee.email)) && (
+                  <div>
+                    <label htmlFor="edit-email" className="block font-semibold text-slate-300 mb-1">{baseFields.email.label || t.dashboard.form.email}</label>
+                    <input
+                      id="edit-email"
+                      type="email"
+                      value={editingAttendee.email || ''}
+                      onChange={(e) => setEditingAttendee({ ...editingAttendee, email: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                      placeholder="mail@corp.com"
+                    />
+                  </div>
+                )}
+                {(baseFields.phone.enabled || Boolean(editingAttendee.phone)) && (
+                  <div>
+                    <label htmlFor="edit-phone" className="block font-semibold text-slate-300 mb-1">{baseFields.phone.label || t.dashboard.form.phone}</label>
+                    <input
+                      id="edit-phone"
+                      type="tel"
+                      value={editingAttendee.phone || ''}
+                      onChange={(e) => setEditingAttendee({ ...editingAttendee, phone: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                      placeholder="08x-xxx-xxxx"
+                    />
+                  </div>
+                )}
               </div>
+
+              {customFields.length > 0 && (
+                <div className="pt-3 border-t border-white/10">
+                  <CustomFieldsInputs
+                    idPrefix="edit-cf"
+                    fields={customFields}
+                    values={editingAttendee.custom_fields || {}}
+                    onChange={(key, value) =>
+                      setEditingAttendee({
+                        ...editingAttendee,
+                        custom_fields: { ...(editingAttendee.custom_fields || {}), [key]: value },
+                      })
+                    }
+                  />
+                </div>
+              )}
 
               <div className="pt-4 flex gap-3">
                 <button

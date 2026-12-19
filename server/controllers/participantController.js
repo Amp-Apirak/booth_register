@@ -5,6 +5,7 @@ const checkinService = require('../services/checkinService');
 const { broadcastParticipants } = require('../utils/realtime');
 const { sendTicketEmail } = require('../utils/email_sender');
 const organizationTypeRepository = require('../repositories/organizationTypeRepository');
+const settingsRepository = require('../repositories/settingsRepository');
 const { resolveOrganizationType } = require('./organizationTypeController');
 
 const IMPORT_MAX_ROWS = 5000;
@@ -38,6 +39,23 @@ const PUBLIC_LIMITS = { fullname: 150, company: 150, position: 100, email: 255, 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHOTO_RE = /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_PHOTO_CHARS = 3_000_000; // ≈ 2.2 MB image; the sign-up page sends a cropped photo of a few dozen KB
+
+function sanitizeCustomFields(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(raw).slice(0, 50)) {
+    const key = String(k).trim().slice(0, 80);
+    if (!key) continue;
+    if (Array.isArray(v)) {
+      out[key] = v.slice(0, 30).map((item) => String(item ?? '').slice(0, 300));
+    } else if (v !== undefined && v !== null) {
+      const str = String(v);
+      // Allow uploaded images (data URLs up to MAX_PHOTO_CHARS) or text up to 2000 chars
+      out[key] = str.startsWith('data:image/') ? str.slice(0, MAX_PHOTO_CHARS) : str.slice(0, 2000);
+    }
+  }
+  return out;
+}
 
 function validatePublicSignUp(body) {
   for (const [field, max] of Object.entries(PUBLIC_LIMITS)) {
@@ -81,14 +99,25 @@ class ParticipantController {
    */
   async register(req, res) {
     try {
-      const { fullname, company, position, email, phone, pdpa_consent, profile_picture } = req.body;
+      const { fullname, company, position, email, phone, pdpa_consent, profile_picture, custom_fields } = req.body;
+      let baseFields = {};
+      try {
+        const allSettings = await settingsRepository.getSettings();
+        baseFields = JSON.parse(allSettings.registration_base_fields || '{}') || {};
+      } catch {
+        baseFields = {};
+      }
+      const needCompany = baseFields.company?.enabled !== false && baseFields.company?.required !== false;
+      const needPhone = baseFields.phone?.enabled !== false && baseFields.phone?.required !== false;
+      const needEmail = baseFields.email?.enabled !== false && baseFields.email?.required === true;
+      const needOrg = baseFields.organization_type?.enabled !== false && baseFields.organization_type?.required !== false;
 
       // 1. Quality Validation: Check required fields and PDPA Consent box
-      if (!fullname || !company || !phone) {
+      if (!fullname || (needCompany && !company) || (needPhone && !phone) || (needEmail && !email)) {
         return res.status(400).json({ 
           success: false, 
           error: 'MISSING_REQUIRED_FIELDS', 
-          message: 'กรุณากรอกชื่อ-นามสกุล, บริษัท และเบอร์โทรศัพท์' 
+          message: 'กรุณากรอกข้อมูลในช่องที่จำเป็นให้ครบถ้วน' 
         });
       }
       if (pdpa_consent !== true) {
@@ -102,7 +131,7 @@ class ParticipantController {
       if (invalid) {
         return res.status(400).json({ success: false, ...invalid });
       }
-      const organization = await resolveOrganizationType(1, req.body, { required: true, activeOnly: true });
+      const organization = await resolveOrganizationType(1, req.body, { required: needOrg, activeOnly: true });
       if (organization.error) {
         return res.status(400).json({ success: false, error: organization.error, message: organization.message });
       }
@@ -110,12 +139,13 @@ class ParticipantController {
       // 2. Create the attendee with a unique ticket code
       const { participant: newParticipant, ticketCode } = await createWithTicketCode({
         name: String(fullname).trim(),
-        company: String(company).trim(),
+        company: company ? String(company).trim() : '',
         position: position || '',
         email: email ? String(email).trim() : '',
-        phone: String(phone).trim(),
+        phone: phone ? String(phone).trim() : '',
         profile_picture: profile_picture || null,
         attendee_type: 'General', // public sign-ups are never VIP: staff set VIP in the dashboard
+        custom_fields: sanitizeCustomFields(custom_fields),
         ...organization
       });
 
@@ -153,7 +183,7 @@ class ParticipantController {
    */
   async createManual(req, res) {
     try {
-      const { name, fullname, company, position, email, phone, profile_picture, attendee_type } = req.body;
+      const { name, fullname, company, position, email, phone, profile_picture, attendee_type, custom_fields } = req.body;
       const participantName = name || fullname;
 
       if (!participantName || !company) {
@@ -176,6 +206,7 @@ class ParticipantController {
         phone: phone || '',
         profile_picture: profile_picture || null,
         attendee_type: attendee_type || 'General',
+        custom_fields: sanitizeCustomFields(custom_fields),
         ...organization
       });
 
@@ -353,7 +384,7 @@ class ParticipantController {
   async update(req, res) {
     try {
       const { id } = req.params;
-      const { name, fullname, company, position, email, phone, profile_picture, attendee_type } = req.body;
+      const { name, fullname, company, position, email, phone, profile_picture, attendee_type, custom_fields } = req.body;
       const sentOrganization = 'organization_type_id' in req.body || 'organization_type_other' in req.body;
       const organization = sentOrganization ? await resolveOrganizationType(1, req.body) : undefined;
       if (organization?.error) {
@@ -367,7 +398,8 @@ class ParticipantController {
         phone: phone || '',
         profile_picture: profile_picture !== undefined ? profile_picture : null,
         attendee_type: attendee_type || 'General',
-        organization_type: organization
+        organization_type: organization,
+        custom_fields: custom_fields !== undefined ? sanitizeCustomFields(custom_fields) : undefined
       });
       if (!updated) {
         return res.status(404).json({ success: false, error: 'PARTICIPANT_NOT_FOUND', message: 'ไม่พบผู้เข้าร่วมงานนี้' });

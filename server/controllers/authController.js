@@ -101,6 +101,35 @@ const login = async (req, res) => {
   }
 };
 
+const changePassword = async (req, res) => {
+  try {
+    const userId = req.user?.user_id;
+    const currentPassword = String(req.body?.current_password || '');
+    const newPassword = String(req.body?.new_password || '');
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ success: false, error: 'MISSING_FIELDS', message: 'กรุณากรอกรหัสผ่านเดิมและรหัสผ่านใหม่' });
+    }
+    if (newPassword.length < 8) {
+      return res.status(400).json({ success: false, error: 'PASSWORD_TOO_SHORT', message: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร' });
+    }
+    const { rows } = await db.query('SELECT user_id, password_hash FROM users WHERE user_id = $1', [userId]);
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'USER_NOT_FOUND', message: 'ไม่พบบัญชีผู้ใช้งาน' });
+    }
+    const ok = await bcrypt.compare(currentPassword, rows[0].password_hash);
+    if (!ok) {
+      return res.status(400).json({ success: false, error: 'INVALID_CURRENT_PASSWORD', message: 'รหัสผ่านเดิมไม่ถูกต้อง' });
+    }
+    const hash = await bcrypt.hash(newPassword, 10);
+    await db.query('UPDATE users SET password_hash = $1, updated_at = NOW() WHERE user_id = $2', [hash, userId]);
+    return res.json({ success: true, message: 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว' });
+  } catch (error) {
+    console.error('Change password error:', error);
+    return res.status(500).json({ success: false, error: 'SERVER_ERROR', message: 'เกิดข้อผิดพลาดภายในระบบ' });
+  }
+};
+
 module.exports = {
-  login
+  login,
+  changePassword
 };

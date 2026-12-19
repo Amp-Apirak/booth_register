@@ -2,8 +2,9 @@
 
 import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Save, Image as ImageIcon, Settings, LayoutTemplate, Check, X as XIcon, MapPin, Map, Building2, Layers, CalendarClock, CalendarRange, Gift, PanelsTopLeft, Phone, Mail, MessageCircle, Users, ShieldCheck, LifeBuoy, Archive } from 'lucide-react';
+import { Save, Image as ImageIcon, Settings, LayoutTemplate, Check, X as XIcon, MapPin, Map, Building2, Layers, CalendarClock, CalendarRange, Gift, PanelsTopLeft, Phone, Mail, MessageCircle, Users, ShieldCheck, LifeBuoy, Archive, Palette } from 'lucide-react';
 import api from '@/lib/api';
+import { THEME_PRESETS, getThemePalette, type FooterStyle, type HomeBgPattern, type HomeCardStyle, type ThemePresetKey } from '@/lib/eventTheme';
 import { useSettings } from '@/contexts/SettingsContext';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import Cropper from 'react-easy-crop';
@@ -17,7 +18,25 @@ import { ExportExcelButton, ResetSectionButton } from '@/components/DataResetCon
 import { exportSection } from '@/lib/sectionExport';
 import type { ResetResult } from '@/lib/api';
 
-const getCroppedImg = async (imageSrc: string, pixelCrop: any): Promise<string> => {
+const stripWhiteBackgroundFromCanvas = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
+  const imgData = ctx.getImageData(0, 0, width, height);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i];
+    const g = d[i + 1];
+    const b = d[i + 2];
+    const min = Math.min(r, g, b);
+    if (min > 238) {
+      d[i + 3] = 0;
+    } else if (min > 212) {
+      const ratio = (238 - min) / 26;
+      d[i + 3] = Math.round(d[i + 3] * ratio);
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+};
+
+const getCroppedImg = async (imageSrc: string, pixelCrop: any, stripWhite = false): Promise<string> => {
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -41,6 +60,7 @@ const getCroppedImg = async (imageSrc: string, pixelCrop: any): Promise<string> 
     pixelCrop.width,
     pixelCrop.height
   );
+  if (stripWhite) stripWhiteBackgroundFromCanvas(ctx, canvas.width, canvas.height);
   
   return canvas.toDataURL('image/png');
 };
@@ -53,6 +73,19 @@ const formatDT = (v: string, locale: string): string => {
 };
 
 const EMPTY_FOOTER_INFO = { organizer_name: '', contact_phone: '', contact_email: '', contact_line: '', event_map_url: '', privacy_policy: '' };
+const EMPTY_THEME_INFO = {
+  theme_preset: 'tech',
+  theme_tone_count: '3',
+  theme_color_1: '#6366f1',
+  theme_color_2: '#8b5cf6',
+  theme_color_3: '#06b6d4',
+  home_card_style: 'holo',
+  home_hero_image: '',
+  home_bg_pattern: 'aurora',
+  home_bg_image: '',
+  footer_style: 'glass',
+  footer_bg_image: '',
+};
 
 type SettingsTab = 'general' | 'registration' | 'organizations' | 'agenda' | 'prizes' | 'backup';
 const SETTINGS_TABS: SettingsTab[] = ['general', 'registration', 'organizations', 'agenda', 'prizes', 'backup'];
@@ -79,6 +112,9 @@ function SettingsContent() {
   const { t, lang } = usePreferences();
   const [eventName, setEventName] = useState('');
   const [eventLogo, setEventLogo] = useState('');
+  const [eventLogoSize, setEventLogoSize] = useState('48');
+  const [logoUploadNote, setLogoUploadNote] = useState('');
+  const [logoFileName, setLogoFileName] = useState('');
   const [eventVenue, setEventVenue] = useState('');
   const [eventAddress, setEventAddress] = useState('');
   const [eventBuilding, setEventBuilding] = useState('');
@@ -88,6 +124,33 @@ function SettingsContent() {
   // Shown in the site footer and on /privacy
   const [footerInfo, setFooterInfo] = useState({ ...EMPTY_FOOTER_INFO });
   const setFooterField = (key: keyof typeof EMPTY_FOOTER_INFO, value: string) => setFooterInfo(current => ({ ...current, [key]: value }));
+  const [themeInfo, setThemeInfo] = useState({ ...EMPTY_THEME_INFO });
+  const setThemeField = (key: keyof typeof EMPTY_THEME_INFO, value: string) => setThemeInfo(current => ({ ...current, [key]: value }));
+  const applyThemePreset = (preset: Exclude<ThemePresetKey, 'custom'>) => {
+    const p = THEME_PRESETS[preset];
+    setThemeInfo(current => ({
+      ...current,
+      theme_preset: preset,
+      theme_tone_count: p.toneCount,
+      theme_color_1: p.c1,
+      theme_color_2: p.c2,
+      theme_color_3: p.c3,
+    }));
+  };
+  const readSimpleImage = (file: File, key: 'home_hero_image' | 'home_bg_image' | 'footer_bg_image') => {
+    if (file.size > 3 * 1024 * 1024) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      setThemeInfo((cur) => ({
+        ...cur,
+        [key]: dataUrl,
+        ...(key === 'home_bg_image' ? { home_bg_pattern: 'photo' } : {}),
+        ...(key === 'footer_bg_image' ? { footer_style: 'image' } : {}),
+      }));
+    };
+    reader.readAsDataURL(file);
+  };
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState({ text: '', type: '' });
 
@@ -96,10 +159,12 @@ function SettingsContent() {
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
+  const [stripWhiteOnCrop, setStripWhiteOnCrop] = useState(true);
 
   useEffect(() => {
     setEventName(settings.event_name);
     setEventLogo(settings.event_logo);
+    setEventLogoSize(settings.event_logo_size || '48');
     setEventVenue(settings.event_venue || '');
     setEventAddress(settings.event_address || '');
     setEventBuilding(settings.event_building || '');
@@ -114,6 +179,19 @@ function SettingsContent() {
       event_map_url: settings.event_map_url || '',
       privacy_policy: settings.privacy_policy || '',
     });
+    setThemeInfo({
+      theme_preset: settings.theme_preset || 'tech',
+      theme_tone_count: settings.theme_tone_count || '3',
+      theme_color_1: settings.theme_color_1 || '#6366f1',
+      theme_color_2: settings.theme_color_2 || '#8b5cf6',
+      theme_color_3: settings.theme_color_3 || '#06b6d4',
+      home_card_style: settings.home_card_style || 'holo',
+      home_hero_image: settings.home_hero_image || '',
+      home_bg_pattern: settings.home_bg_pattern || 'aurora',
+      home_bg_image: settings.home_bg_image || '',
+      footer_style: settings.footer_style || 'glass',
+      footer_bg_image: settings.footer_bg_image || '',
+    });
   }, [settings, router]);
 
   const onCropComplete = useCallback((croppedArea: any, croppedAreaPixels: any) => {
@@ -123,12 +201,35 @@ function SettingsContent() {
   const handleConfirmCrop = async () => {
     if (imageToCrop && croppedAreaPixels) {
       try {
-        const croppedImage = await getCroppedImg(imageToCrop, croppedAreaPixels);
+        const croppedImage = await getCroppedImg(imageToCrop, croppedAreaPixels, stripWhiteOnCrop);
         setEventLogo(croppedImage);
         setImageToCrop(null);
       } catch (e) {
         console.error(e);
       }
+    }
+  };
+
+  const handleStripWhiteExistingLogo = async () => {
+    if (!eventLogo) return;
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.crossOrigin = 'anonymous';
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = eventLogo;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth || img.width;
+      canvas.height = img.naturalHeight || img.height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(img, 0, 0);
+      stripWhiteBackgroundFromCanvas(ctx, canvas.width, canvas.height);
+      setEventLogo(canvas.toDataURL('image/png'));
+    } catch (e) {
+      console.error(e);
     }
   };
 
@@ -152,13 +253,15 @@ function SettingsContent() {
       const payload = {
         event_name: eventName,
         event_logo: eventLogo,
+        event_logo_size: eventLogoSize,
         event_venue: eventVenue,
         event_address: eventAddress,
         event_building: eventBuilding,
         event_floor: eventFloor,
         event_start: eventStart,
         event_end: eventEnd,
-        ...footerInfo
+        ...footerInfo,
+        ...themeInfo
       };
       const result = await api.updateSettings(payload);
 
@@ -176,7 +279,7 @@ function SettingsContent() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 sm:space-y-8 animate-fade-in pb-12 sm:px-6">
+    <div className="w-full space-y-6 sm:space-y-8 animate-fade-in pb-12">
       <div className="flex items-center gap-3 mb-6 sm:mb-8">
         <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 shadow-inner">
           <Settings className="w-6 h-6" />
@@ -211,8 +314,8 @@ function SettingsContent() {
       </div>
 
       {activeTab === 'general' ? (
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-6">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+        <div className="xl:col-span-7 space-y-6">
           <form onSubmit={handleSave} className="glass-panel p-5 sm:p-8 rounded-3xl border border-white/10 shadow-2xl relative overflow-hidden">
             <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none" />
             
@@ -396,6 +499,15 @@ function SettingsContent() {
                         className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer"
                       />
                     </div>
+                    <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={stripWhiteOnCrop}
+                        onChange={(e) => setStripWhiteOnCrop(e.target.checked)}
+                        className="w-4 h-4 accent-cyan-400"
+                      />
+                      <span>{t.settings.logo.stripWhiteBg}</span>
+                    </label>
                     <div className="flex gap-2">
                       <button
                         type="button"
@@ -424,6 +536,8 @@ function SettingsContent() {
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) {
+                            setLogoFileName(file.name);
+                            setLogoUploadNote(file.type === 'image/png' ? '' : t.settings.logo.nonPngWarn);
                             const reader = new FileReader();
                             reader.onloadend = () => {
                               setImageToCrop(reader.result as string);
@@ -433,27 +547,198 @@ function SettingsContent() {
                         }}
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                       />
-                      <div className="w-full bg-surface/50 border border-white/10 rounded-xl px-4 py-3 flex items-center justify-between group-hover:border-cyan-500/50 transition-all">
-                        <span className="text-slate-400 text-sm">
-                          {eventLogo && eventLogo.startsWith('data:image') 
-                            ? t.settings.logo.chooseNew
-                            : (eventLogo ? t.settings.logo.change : t.settings.logo.choose)}
-                        </span>
-                        <span className="text-cyan-400 text-xs font-semibold px-2 py-1 bg-cyan-500/10 rounded-lg">Browse</span>
+                      <div className="w-full bg-surface/50 border border-white/10 rounded-xl px-4 py-3 flex items-center justify-between gap-3 group-hover:border-cyan-500/50 transition-all">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {eventLogo && (
+                            <div
+                              className="w-12 h-12 rounded-xl border border-white/20 shrink-0 overflow-hidden flex items-center justify-center p-1"
+                              style={{ backgroundImage: 'linear-gradient(45deg, rgba(255,255,255,.08) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,.08) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,.08) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,.08) 75%)', backgroundSize: '12px 12px', backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0' }}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={eventLogo} alt="Logo" className="w-full h-full object-contain" />
+                            </div>
+                          )}
+                          <span className="text-slate-300 text-sm truncate">
+                            {logoFileName || (eventLogo ? `✓ ${t.settings.logo.chooseNew}` : t.settings.logo.choose)}
+                          </span>
+                        </div>
+                        <span className="text-cyan-400 text-xs font-semibold px-2.5 py-1 bg-cyan-500/10 rounded-lg shrink-0">Browse</span>
                       </div>
                     </div>
-                    <p className="text-xs text-slate-500">{t.settings.logo.hint}</p>
+                    <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-400/25 text-xs text-cyan-200">
+                      {t.settings.logo.pngNotice}
+                    </div>
+                    {logoUploadNote && (
+                      <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-400/35 text-xs text-amber-200 font-medium">
+                        ⚠️ {logoUploadNote}
+                      </div>
+                    )}
+                    <div className="space-y-2 pt-1">
+                      <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
+                        <span>{t.settings.logo.sizeLabel}</span>
+                        <span className="font-mono text-cyan-300">{eventLogoSize} px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={32}
+                        max={128}
+                        step={4}
+                        value={Number(eventLogoSize) || 48}
+                        onChange={(e) => setEventLogoSize(e.target.value)}
+                        className="w-full accent-cyan-400 cursor-pointer"
+                      />
+                    </div>
                     {eventLogo && (
-                      <button 
-                        type="button" 
-                        onClick={() => setEventLogo('')}
-                        className="text-xs text-rose-400 hover:text-rose-300 font-medium"
-                      >
-                        {t.settings.logo.remove}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={handleStripWhiteExistingLogo}
+                          className="px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-400/30 text-cyan-200 text-xs font-semibold hover:bg-cyan-500/25 transition-all"
+                        >
+                          ✨ {t.settings.logo.stripWhiteBg}
+                        </button>
+                        <button 
+                          type="button" 
+                          onClick={() => { setEventLogo(''); setLogoUploadNote(''); setLogoFileName(''); }}
+                          className="text-xs text-rose-400 hover:text-rose-300 font-medium"
+                        >
+                          {t.settings.logo.remove}
+                        </button>
+                      </div>
                     )}
                   </>
                 )}
+              </div>
+
+              {/* Event Theme, 2-3 Tone Mixer, Home Card & Visuals */}
+              <div className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2"><Palette className="w-4 h-4 text-fuchsia-400" />{t.settings.theme.heading}</h3>
+                  <p className="text-xs text-slate-500 mt-1">{t.settings.theme.hint}</p>
+                </div>
+
+                {/* Presets */}
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold text-slate-300 block">{t.settings.theme.presetLabel}</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+                    {(['tech', 'running', 'gala', 'eco', 'pastel'] as const).map((presetKey) => {
+                      const p = THEME_PRESETS[presetKey];
+                      const active = themeInfo.theme_preset === presetKey;
+                      return (
+                        <button
+                          key={presetKey}
+                          type="button"
+                          onClick={() => applyThemePreset(presetKey)}
+                          className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all ${active ? 'border-cyan-400 bg-white/10 text-white' : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]'}`}
+                        >
+                          <span className="w-4 h-4 rounded-full shrink-0" style={{ background: `linear-gradient(135deg, ${p.c1}, ${p.c2})` }} />
+                          <span className="truncate">{t.settings.theme.presets[presetKey]}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 2-Tone / 3-Tone Color Mixer */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                  <div className="md:col-span-3 space-y-2">
+                    <label className="text-sm font-semibold text-slate-300 block">{t.settings.theme.toneMode}</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(['2', '3'] as const).map((cnt) => (
+                        <button
+                          key={cnt}
+                          type="button"
+                          onClick={() => setThemeField('theme_tone_count', cnt)}
+                          className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${themeInfo.theme_tone_count === cnt ? 'border-cyan-400 bg-cyan-500/15 text-white' : 'border-white/10 bg-white/[0.03] text-slate-400'}`}
+                        >
+                          {cnt === '2' ? t.settings.theme.tone2 : t.settings.theme.tone3}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="md:col-span-9 grid grid-cols-3 gap-3">
+                    {([['theme_color_1', t.settings.theme.color1], ['theme_color_2', t.settings.theme.color2], ['theme_color_3', t.settings.theme.color3]] as const).map(([key, label], idx) => (
+                      <label key={key} className={`space-y-1.5 ${idx === 2 && themeInfo.theme_tone_count === '2' ? 'opacity-35' : ''}`}>
+                        <span className="text-xs font-semibold text-slate-300 block">{label}</span>
+                        <input
+                          type="color"
+                          value={themeInfo[key]}
+                          onChange={(e) => setThemeInfo((cur) => ({ ...cur, theme_preset: 'custom', [key]: e.target.value }))}
+                          className="w-full h-10 rounded-xl cursor-pointer bg-surface/50 border border-white/10 p-1"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Home Card Style + Background Pattern + Footer Style */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-slate-300 block">{t.settings.theme.cardStyleLabel}</label>
+                    <select
+                      value={themeInfo.home_card_style}
+                      onChange={(e) => setThemeField('home_card_style', e.target.value as HomeCardStyle)}
+                      className="w-full bg-surface/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/60"
+                    >
+                      {(['holo', 'glass', 'bib', 'poster'] as const).map((cs) => (
+                        <option key={cs} value={cs}>{t.settings.theme.cardStyles[cs]}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-slate-300 block">{t.settings.theme.bgPatternLabel}</label>
+                    <select
+                      value={themeInfo.home_bg_pattern}
+                      onChange={(e) => setThemeField('home_bg_pattern', e.target.value as HomeBgPattern)}
+                      className="w-full bg-surface/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/60"
+                    >
+                      {(['aurora', 'grid', 'waves', 'photo'] as const).map((bp) => (
+                        <option key={bp} value={bp}>{t.settings.theme.bgPatterns[bp]}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-slate-300 block">{t.settings.theme.footerStyleLabel}</label>
+                    <select
+                      value={themeInfo.footer_style}
+                      onChange={(e) => setThemeField('footer_style', e.target.value as FooterStyle)}
+                      className="w-full bg-surface/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/60"
+                    >
+                      {(['glass', 'gradient', 'minimal', 'image'] as const).map((fs) => (
+                        <option key={fs} value={fs}>{t.settings.theme.footerStyles[fs]}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Custom Images for Hero Card, Background, Footer */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                  {([
+                    ['home_hero_image', t.settings.theme.heroImageLabel],
+                    ['home_bg_image', t.settings.theme.bgImageLabel],
+                    ['footer_bg_image', t.settings.theme.footerImageLabel],
+                  ] as const).map(([key, label]) => (
+                    <div key={key} className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-300 truncate">{label}</span>
+                        {themeInfo[key] && (
+                          <button type="button" onClick={() => setThemeField(key, '')} className="text-xs text-rose-400 hover:underline shrink-0">
+                            {t.settings.theme.removeImage}
+                          </button>
+                        )}
+                      </div>
+                      <label className="block h-24 rounded-xl border border-dashed border-white/20 bg-surface/40 overflow-hidden cursor-pointer flex items-center justify-center text-xs text-slate-400 hover:border-cyan-400/50 transition-all">
+                        {themeInfo[key] ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={themeInfo[key]} alt={label} className="w-full h-full object-cover" />
+                        ) : (
+                          <span>{t.settings.theme.uploadImage}</span>
+                        )}
+                        <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && readSimpleImage(e.target.files[0], key)} />
+                      </label>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {message.text && (
@@ -487,60 +772,158 @@ function SettingsContent() {
           </form>
         </div>
 
-        {/* Live Preview Card */}
-        <div className="lg:col-span-1">
-          <div className="glass-panel p-6 rounded-3xl border border-white/10 shadow-xl sticky top-24">
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-6 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-              Live Preview
-            </h3>
-            
-            <div className="flex flex-col items-center text-center p-6 rounded-2xl bg-white/[0.02] border border-white/5 relative group overflow-hidden">
-              <div className="absolute inset-0 bg-gradient-to-b from-indigo-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-              
+        {/* Live Preview Card (Large 5-col sticky panel) */}
+        <div className="xl:col-span-5 xl:sticky xl:top-24">
+          <div className="glass-panel p-6 rounded-3xl border border-white/10 shadow-xl space-y-5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
+                Live Preview
+              </h3>
+              <span className="text-xs font-mono text-slate-400">{themeInfo.theme_tone_count} Tones · {t.settings.theme.cardStyles[themeInfo.home_card_style as HomeCardStyle]}</span>
+            </div>
+
+            <div className="flex items-center gap-4 p-4 rounded-2xl bg-white/[0.03] border border-white/10">
               {eventLogo ? (
-                <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-3xl mb-5 shadow-2xl relative z-10 flex items-center justify-center bg-white/5 backdrop-blur-md border border-white/10 overflow-hidden">
-                  <img 
-                    src={eventLogo} 
-                    alt="Event Logo Preview" 
-                    className="w-full h-full object-cover" 
+                <div className="w-16 h-16 rounded-2xl shrink-0 shadow-lg bg-white/5 border border-white/10 overflow-hidden">
+                  <img
+                    src={eventLogo}
+                    alt="Event Logo Preview"
+                    className="w-full h-full object-cover"
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
                     }}
                   />
                 </div>
               ) : (
-                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-tr from-indigo-600 to-cyan-500 p-[2px] mb-5 shadow-xl relative z-10">
+                <div className="w-16 h-16 rounded-2xl shrink-0 bg-gradient-to-tr from-indigo-600 to-cyan-500 p-[2px] shadow-lg">
                   <div className="w-full h-full bg-surface-2 rounded-xl flex items-center justify-center">
-                    <span className="text-3xl">⚡</span>
+                    <span className="text-2xl">⚡</span>
                   </div>
                 </div>
               )}
-
-              <h2 className="text-xl sm:text-2xl font-extrabold text-white font-heading tracking-tight drop-shadow-md relative z-10">
-                {eventName || 'SMART EVENT REGISTRATION'}
-              </h2>
-              <p className="text-[10px] sm:text-xs text-indigo-300 font-mono tracking-widest mt-2 uppercase relative z-10">
-                Preview Mode
-              </p>
-
-              {(eventVenue || eventAddress || eventBuilding || eventFloor || eventStart) && (
-                <div className="w-full mt-5 pt-5 border-t border-white/5 space-y-2 text-left relative z-10">
-                  {(eventVenue || eventAddress || eventBuilding || eventFloor) && (
-                    <div className="flex items-start gap-2 text-xs text-slate-300">
-                      <MapPin className="w-3.5 h-3.5 text-cyan-400 mt-0.5 shrink-0" />
-                      <span>{[eventVenue, eventBuilding, eventFloor, eventAddress].filter(Boolean).join(' • ')}</span>
-                    </div>
-                  )}
-                  {eventStart && (
-                    <div className="flex items-start gap-2 text-xs text-slate-300">
-                      <CalendarClock className="w-3.5 h-3.5 text-indigo-400 mt-0.5 shrink-0" />
-                      <span>{formatDT(eventStart, t.common.locale)}{eventEnd ? ` - ${formatDT(eventEnd, t.common.locale)}` : ''}</span>
-                    </div>
-                  )}
-                </div>
-              )}
+              <div className="min-w-0 flex-1">
+                <h2 className="text-lg font-extrabold text-white tracking-tight truncate">
+                  {eventName || 'SMART EVENT REGISTRATION'}
+                </h2>
+                {(eventVenue || eventAddress || eventBuilding || eventFloor) && (
+                  <p className="text-xs text-slate-300 truncate mt-1 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                    <span className="truncate">{[eventVenue, eventBuilding, eventFloor, eventAddress].filter(Boolean).join(' • ')}</span>
+                  </p>
+                )}
+                {eventStart && (
+                  <p className="text-xs text-slate-400 truncate mt-0.5 flex items-center gap-1.5">
+                    <CalendarClock className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                    <span className="truncate">{formatDT(eventStart, t.common.locale)}{eventEnd ? ` - ${formatDT(eventEnd, t.common.locale)}` : ''}</span>
+                  </p>
+                )}
+              </div>
             </div>
+
+            {/* Large Real-time Theme, Card, Background & Footer Preview */}
+            {(() => {
+              const p = getThemePalette(themeInfo);
+              const name = eventName || 'SMART EVENT REGISTRATION';
+              const card = themeInfo.home_card_style;
+              const bgPat = themeInfo.home_bg_pattern;
+              const footerMode = themeInfo.footer_style;
+              return (
+                <div className="rounded-2xl border border-white/15 overflow-hidden bg-slate-950 text-white shadow-2xl">
+                  <div className="relative p-6 min-h-[260px] flex flex-col justify-between gap-5 overflow-hidden">
+                    {bgPat === 'photo' && themeInfo.home_bg_image && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={themeInfo.home_bg_image} alt="" className="absolute inset-0 w-full h-full object-cover opacity-55 pointer-events-none" />
+                    )}
+                    <div className="absolute inset-0 pointer-events-none" style={{ background: p.softGradient }} />
+                    {bgPat === 'grid' && (
+                      <div className="absolute inset-0 opacity-25 pointer-events-none" style={{ backgroundImage: `linear-gradient(${p.c1}55 1px, transparent 1px), linear-gradient(90deg, ${p.c2}55 1px, transparent 1px)`, backgroundSize: '24px 24px' }} />
+                    )}
+                    {bgPat === 'waves' && (
+                      <div className="absolute inset-0 opacity-25 pointer-events-none" style={{ backgroundImage: `repeating-radial-gradient(circle at 80% 20%, transparent 0, transparent 26px, ${p.c2}44 27px, transparent 30px)` }} />
+                    )}
+
+                    <div className="relative z-10 flex items-center justify-between text-xs font-mono opacity-85">
+                      <span className="flex items-center gap-2">
+                        {eventLogo && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={eventLogo} alt="" style={{ width: Math.round((Number(eventLogoSize) || 48) * 0.55), height: Math.round((Number(eventLogoSize) || 48) * 0.55), objectFit: 'contain' }} className="rounded" />
+                        )}
+                        <span>HOME PREVIEW ({eventLogoSize}px)</span>
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-black/35 border border-white/15">{t.settings.theme.bgPatterns[bgPat as HomeBgPattern]}</span>
+                    </div>
+
+                    <div className="relative z-10 grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                      <div className="sm:col-span-6 space-y-3 min-w-0">
+                        <div className="text-xl font-black leading-tight break-words drop-shadow">{name}</div>
+                        <p className="text-xs text-white/80">ทุกการพบกัน สร้างความเป็นไปได้ใหม่</p>
+                        <span className="inline-block px-4 py-2 rounded-xl text-xs font-bold text-white shadow-lg" style={{ background: p.ctaGradient }}>
+                          ลงทะเบียนเข้าร่วมงาน →
+                        </span>
+                      </div>
+                      <div className="sm:col-span-6 flex justify-center">
+                        {card === 'poster' ? (
+                          <div className="w-full h-40 rounded-2xl overflow-hidden border border-white/25 flex items-center justify-center text-center shadow-xl" style={{ background: p.ctaGradient }}>
+                            {themeInfo.home_hero_image ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={themeInfo.home_hero_image} alt="" className="w-full h-full object-cover" />
+                            ) : (
+                              <span className="text-xs font-bold p-3">ภาพ Poster เต็มกรอบ</span>
+                            )}
+                          </div>
+                        ) : card === 'bib' ? (
+                          <div className="w-full rounded-2xl bg-white text-slate-900 overflow-hidden border-2 border-white/30 text-center shadow-xl">
+                            <div className="text-[11px] font-bold text-white py-1.5" style={{ background: p.ctaGradient }}>OFFICIAL RUNNER BIB</div>
+                            {themeInfo.home_hero_image && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={themeInfo.home_hero_image} alt="" className="w-full h-14 object-cover" />
+                            )}
+                            <div className="text-3xl font-black font-mono py-3">A-0128</div>
+                          </div>
+                        ) : card === 'glass' ? (
+                          <div className="w-full h-40 rounded-2xl border border-white/30 bg-white/10 backdrop-blur-md p-4 flex flex-col justify-between relative overflow-hidden shadow-xl">
+                            {themeInfo.home_hero_image && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={themeInfo.home_hero_image} alt="" className="absolute inset-0 w-full h-full object-cover opacity-45" />
+                            )}
+                            <span className="relative text-[10px] font-mono font-bold">GLASS PASS</span>
+                            <span className="relative text-base font-black truncate">{name}</span>
+                            <span className="relative text-[11px] opacity-85">SCAN · CHECK-IN · SHOW</span>
+                          </div>
+                        ) : (
+                          <div className="w-full h-40 rounded-2xl border border-white/25 p-4 flex flex-col justify-between relative overflow-hidden shadow-xl" style={{ background: `linear-gradient(145deg, ${p.c1}77, ${p.c2}66, rgba(15,23,42,.9))` }}>
+                            {themeInfo.home_hero_image && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={themeInfo.home_hero_image} alt="" className="absolute inset-0 w-full h-full object-cover opacity-30" />
+                            )}
+                            <span className="relative text-[10px] font-mono font-bold">3D HOLO TICKET</span>
+                            <span className="relative text-base font-black truncate">{name}</span>
+                            <span className="relative text-[11px] opacity-85">QR DIGITAL TICKET</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Full-width Footer Preview */}
+                  <div
+                    className="relative px-5 py-4 border-t border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2 overflow-hidden"
+                    style={footerMode === 'gradient' ? { background: p.ctaGradient } : { background: footerMode === 'minimal' ? '#090d16' : 'rgba(255,255,255,0.08)' }}
+                  >
+                    {footerMode === 'image' && themeInfo.footer_bg_image && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={themeInfo.footer_bg_image} alt="" className="absolute inset-0 w-full h-full object-cover opacity-50 pointer-events-none" />
+                    )}
+                    <div className="relative z-10 min-w-0">
+                      <div className="text-xs font-bold text-white truncate">Footer: {footerInfo.organizer_name || name}</div>
+                      <div className="text-[11px] text-white/80 truncate">{footerInfo.contact_phone || '08x-xxx-xxxx'} · {t.settings.theme.footerStyles[footerMode as FooterStyle]}</div>
+                    </div>
+                    <span className="relative z-10 text-[11px] px-2.5 py-1 rounded-lg bg-black/35 border border-white/15 shrink-0">แสดงที่หน้าหลัก</span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       </div>

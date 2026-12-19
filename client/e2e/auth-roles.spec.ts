@@ -49,7 +49,7 @@ test('Staff: event-day work yes, settings / delete / import no', async ({ browse
 
   await page.goto('/dashboard');
   const nav = page.getByRole('navigation');
-  await expect(nav.getByRole('link', { name: 'แดชบอร์ด CMS' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'ผู้ลงทะเบียน' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'ตั้งค่าระบบ' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'นำเข้า Excel' })).toHaveCount(0);
   await page.getByPlaceholder(/ค้นหาชื่อ/).filter({ visible: true }).fill(guest.name);
@@ -90,7 +90,7 @@ test('logging out hides staff menus and staff pages', async ({ browser }) => {
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click();
   await expect(page).toHaveURL(/\/login/);
-  await expect(page.getByRole('navigation').getByRole('link', { name: 'แดชบอร์ด CMS' })).toHaveCount(0);
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'ผู้ลงทะเบียน' })).toHaveCount(0);
   await page.goto('/scanner');
   await expect(page.getByRole('link', { name: 'เข้าสู่ระบบเจ้าหน้าที่' })).toBeVisible();
 });

@@ -9,10 +9,35 @@ import { PreferencesProvider } from "@/contexts/PreferencesContext";
 import { SiteBackdropProvider } from "@/components/SiteBackdrop";
 import { DEFAULT_LANG, DEFAULT_THEME, LANG_COOKIE, THEME_COOKIE, isLang, isTheme } from "@/i18n";
 
-export const metadata: Metadata = {
-  title: "Smart Event Registration • SCAN • CHECK-IN • SHOW",
-  description: "Next-Gen Event Access & Real-Time Signage Management System",
-};
+const DEFAULT_TITLE = "Smart Event Registration • SCAN • CHECK-IN • SHOW";
+const DEFAULT_DESCRIPTION = "Next-Gen Event Access & Real-Time Signage Management System";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const apiBase = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:3005";
+  try {
+    const res = await fetch(`${apiBase}/api/v1/settings`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(1500),
+    });
+    if (res.ok) {
+      const json = await res.json();
+      const s = json?.data ?? json;
+      const eventName = typeof s?.event_name === "string" ? s.event_name.trim() : "";
+      const eventLogo = typeof s?.event_logo === "string" ? s.event_logo.trim() : "";
+      return {
+        title: eventName ? `${eventName} • SCAN • CHECK-IN • SHOW` : DEFAULT_TITLE,
+        description: DEFAULT_DESCRIPTION,
+        ...(eventLogo ? { icons: { icon: eventLogo, shortcut: eventLogo, apple: eventLogo } } : {}),
+      };
+    }
+  } catch {
+    // Fallback to defaults when backend is unavailable (e.g. during build)
+  }
+  return {
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+  };
+}
 
 export default async function RootLayout({
   children,

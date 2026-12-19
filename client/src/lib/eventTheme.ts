@@ -1,0 +1,38 @@
+import type { SystemSettings } from './api';
+
+export type ThemePresetKey = 'tech' | 'running' | 'gala' | 'eco' | 'pastel' | 'custom';
+export type HomeCardStyle = 'holo' | 'glass' | 'bib' | 'poster';
+export type HomeBgPattern = 'aurora' | 'grid' | 'waves' | 'photo';
+export type FooterStyle = 'glass' | 'gradient' | 'minimal' | 'image';
+export type RegistrationLayout = 'classic' | 'split' | 'cover' | 'wizard';
+
+export const THEME_PRESETS: Record<Exclude<ThemePresetKey, 'custom'>, {
+  c1: string;
+  c2: string;
+  c3: string;
+  toneCount: '2' | '3';
+}> = {
+  tech: { c1: '#6366f1', c2: '#8b5cf6', c3: '#06b6d4', toneCount: '3' },
+  running: { c1: '#f97316', c2: '#ef4444', c3: '#eab308', toneCount: '3' },
+  gala: { c1: '#d97706', c2: '#f59e0b', c3: '#78350f', toneCount: '2' },
+  eco: { c1: '#10b981', c2: '#06b6d4', c3: '#3b82f6', toneCount: '3' },
+  pastel: { c1: '#ec4899', c2: '#a855f7', c3: '#38bdf8', toneCount: '3' },
+};
+
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+const safeHex = (val: string | undefined, fallback: string) => (val && HEX_RE.test(val.trim()) ? val.trim() : fallback);
+
+export function getThemePalette(settings: Partial<SystemSettings>) {
+  const c1 = safeHex(settings.theme_color_1, '#6366f1');
+  const c2 = safeHex(settings.theme_color_2, '#8b5cf6');
+  const c3 = safeHex(settings.theme_color_3, '#06b6d4');
+  const toneCount = settings.theme_tone_count === '2' ? 2 : 3;
+  const ctaGradient = toneCount === 3
+    ? `linear-gradient(135deg, ${c1}, ${c2}, ${c3})`
+    : `linear-gradient(135deg, ${c1}, ${c2})`;
+  const softGradient = toneCount === 3
+    ? `radial-gradient(circle at 18% 22%, ${c1}33, transparent 52%), radial-gradient(circle at 82% 28%, ${c2}30, transparent 54%), radial-gradient(circle at 55% 84%, ${c3}2b, transparent 56%)`
+    : `radial-gradient(circle at 20% 25%, ${c1}36, transparent 55%), radial-gradient(circle at 80% 75%, ${c2}30, transparent 55%)`;
+
+  return { c1, c2, c3, toneCount, ctaGradient, softGradient };
+}

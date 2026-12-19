@@ -3,9 +3,11 @@ const socketIo = require('socket.io');
 const app = require('./app');
 const { testConnection } = require('./config/db');
 const settingsRepository = require('./repositories/settingsRepository');
+const participantRepository = require('./repositories/participantRepository');
 const agendaRepository = require('./repositories/agendaRepository');
 const prizeRepository = require('./repositories/prizeRepository');
 const organizationTypeRepository = require('./repositories/organizationTypeRepository');
+const userRepository = require('./repositories/userRepository');
 const { attachRealtime } = require('./utils/realtime');
 
 const PORT = process.env.PORT || 3000;
@@ -32,9 +34,11 @@ attachRealtime(io);
   try {
     await testConnection();
     await settingsRepository.initTable();
+    await participantRepository.initTable();
     await agendaRepository.initTable();
     await prizeRepository.initTable();
     await organizationTypeRepository.initTable();
+    await userRepository.initTable();
   } catch (err) {
     console.warn(`⚠️  Database connection failed on startup: ${err.message}`);
     console.warn(`    Server will start anyway. DB operations will fail until connection is restored.`);

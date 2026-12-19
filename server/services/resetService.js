@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const { DEFAULT_SETTINGS, SETTINGS_GROUPS } = require('../repositories/settingsRepository');
 const { DEFAULT_TYPES } = require('../repositories/organizationTypeRepository');
+const userRepository = require('../repositories/userRepository');
 
 // What an admin can put back to the state of a new event (Settings → Backup & reset, ADR-0017)
 const SECTIONS = ['general', 'registration', 'organizations', 'agenda', 'prizes', 'attendees'];
@@ -85,8 +86,15 @@ class ResetService {
         }
       }
 
+      // Full system reset on the live event restores default passwords of the 2 protected accounts ('admin', 'staff')
+      // without ever deleting any user rows.
+      let resetAccounts = [];
+      if (eventId === 1 && SECTIONS.every((s) => sections.includes(s))) {
+        resetAccounts = await userRepository.resetProtectedPasswords(client);
+      }
+
       await client.query('COMMIT');
-      return { sections, removed, settings };
+      return { sections, removed, settings, resetAccounts };
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;

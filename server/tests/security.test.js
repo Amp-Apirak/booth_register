@@ -69,6 +69,12 @@ const PROTECTED = [
   // with the empty body sent below the reset is refused (400), so these checks never remove anything
   ['get', '/api/v1/events/1/reset-summary', true],
   ['post', '/api/v1/events/1/reset', true],
+  ['put', '/api/v1/auth/change-password', false],
+  ['get', '/api/v1/users', true],
+  ['post', '/api/v1/users', true],
+  ['put', '/api/v1/users/999999/password', true],
+  ['put', '/api/v1/users/999999/status', true],
+  ['delete', '/api/v1/users/999999', true],
 ];
 
 describe('access levels', () => {

@@ -21,6 +21,8 @@ export const luckyDraw = {
     readyRemaining: (n: number) => `พร้อมสุ่ม · เหลือ ${n} รางวัล`,
     spin: 'SPIN • สุ่มรางวัล',
     spinning: 'กำลังสุ่มรายชื่อ...',
+    fullscreen: 'ขยายเต็มจอ',
+    exitFullscreen: 'ย่อหน้าจอ',
   },
   // Spin refused / failed
   errors: {

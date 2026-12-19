@@ -40,8 +40,10 @@ if ! kubectl -n $NS get secret booth-server-env >/dev/null 2>&1; then
     --from-literal=DB_PASSWORD="$DB_PASSWORD" \
     --from-literal=DB_NAME=booth_register_db \
     --from-literal=JWT_SECRET="$(openssl rand -hex 32)" \
+    --from-literal=DEFAULT_ADMIN_PASSWORD="${DEFAULT_ADMIN_PASSWORD:-}" \
+    --from-literal=DEFAULT_STAFF_PASSWORD="${DEFAULT_STAFF_PASSWORD:-}" \
     --from-literal=CORS_ORIGIN="https://$DOMAIN,https://www.$DOMAIN"
-  # SMTP_*: add later with `kubectl -n booth edit secret booth-server-env` + restart
+  # SMTP_* / DEFAULT_*_PASSWORD: add or update later with `kubectl -n booth edit secret booth-server-env` + restart
 fi
 kubectl -n $NS create configmap booth-db-init \
   --from-file=01-schema.sql="$ROOT/database/schema.sql" \

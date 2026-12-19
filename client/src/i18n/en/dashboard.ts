@@ -74,4 +74,8 @@ export const dashboard: typeof Th = {
     registeredAt: 'Registered at',
     checkedInAt: 'Checked in at',
   },
+  columns: {
+    button: 'Columns',
+    title: 'Visible table columns',
+  },
 };

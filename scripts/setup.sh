@@ -57,8 +57,9 @@ say "Dependencies"
 say "Done"
 cat <<'MSG'
 Next steps:
-  1. Create a staff login (seeded demo users have no usable password):
-       cd server && node scripts/create-admin.js admin '<strong-password>' Admin "System Admin"
+  1. Set DEFAULT_ADMIN_PASSWORD and DEFAULT_STAFF_PASSWORD in server/.env (8+ chars each)
+     so the 2 protected accounts ('admin' and 'User') are created automatically on startup
+     (or create a staff login manually: cd server && node scripts/create-admin.js admin '<strong-password>' Admin "System Admin")
   2. Start the API:     cd server && npm run dev      # http://localhost:3005
   3. Start the web app: cd client && npm run dev      # http://localhost:3000
   4. Log in at http://localhost:3000/login, then fill ตั้งค่าระบบ → ข้อมูลทั่วไป

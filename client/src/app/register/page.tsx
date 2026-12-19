@@ -7,7 +7,8 @@ import * as htmlToImage from 'html-to-image';
 import Swal from 'sweetalert2';
 import Cropper from 'react-easy-crop';
 import getCroppedImg from '@/lib/cropImage';
-import api, { formatEventDateRange, formatEventTimeRange, formatEventLocation } from '@/lib/api';
+import api, { formatEventDateRange, formatEventTimeRange, formatEventLocation, parseBaseFields, parseCustomFields, type CustomFieldDef } from '@/lib/api';
+import { getThemePalette, type RegistrationLayout } from '@/lib/eventTheme';
 import OrganizationTypeField, { OrgChoice } from '@/components/OrganizationTypeField';
 import type { OrganizationType } from '@/lib/api';
 import { useSettings } from '@/contexts/SettingsContext';
@@ -63,7 +64,13 @@ function RegisterPageContent() {
   const [orgChoice, setOrgChoice] = useState<OrgChoice>(null);
   const [orgOther, setOrgOther] = useState('');
   const [orgError, setOrgError] = useState('');
+  const [customValues, setCustomValues] = useState<Record<string, string | string[]>>({});
+  const [wizardStep, setWizardStep] = useState<1 | 2>(1);
   useEffect(() => { api.getOrganizationTypes(true).then(setOrgTypes); }, []);
+  const baseFields = parseBaseFields(settings.registration_base_fields);
+  const customFields = parseCustomFields(settings.registration_custom_fields);
+  const layout = (settings.registration_layout as RegistrationLayout) || 'classic';
+  const palette = getThemePalette(settings);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
@@ -126,8 +133,13 @@ function RegisterPageContent() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    // Explicit manual validation
-    if (!form.fullname || !form.company || !form.phone) {
+    // Explicit manual validation (respecting baseFields enabled/required settings)
+    const needCompany = baseFields.company.enabled && baseFields.company.required;
+    const needPhone = baseFields.phone.enabled && baseFields.phone.required;
+    const needEmail = baseFields.email.enabled && baseFields.email.required;
+    const needPosition = baseFields.position.enabled && baseFields.position.required;
+    const needPhoto = baseFields.profile_picture.enabled && baseFields.profile_picture.required;
+    if (!form.fullname || (needCompany && !form.company) || (needPhone && !form.phone) || (needEmail && !form.email) || (needPosition && !form.position) || (needPhoto && !form.profile_picture)) {
       Swal.fire({
         title: t.register.alerts.incompleteTitle,
         text: t.register.alerts.incompleteText,
@@ -138,7 +150,10 @@ function RegisterPageContent() {
       return;
     }
 
-    const orgMissing = orgChoice === null ? t.orgTypes.required : orgChoice === 'other' && !orgOther.trim() ? t.orgTypes.otherRequired : '';
+    const needOrg = baseFields.organization_type.enabled && baseFields.organization_type.required;
+    const orgMissing = needOrg
+      ? (orgChoice === null ? t.orgTypes.required : orgChoice === 'other' && !orgOther.trim() ? t.orgTypes.otherRequired : '')
+      : (orgChoice === 'other' && !orgOther.trim() ? t.orgTypes.otherRequired : '');
     if (orgMissing) {
       setOrgError(orgMissing);
       Swal.fire({
@@ -163,6 +178,22 @@ function RegisterPageContent() {
       return;
     }
 
+    for (const field of customFields) {
+      if (!field.required) continue;
+      const val = customValues[field.key];
+      const empty = Array.isArray(val) ? val.length === 0 : !String(val || '').trim();
+      if (empty) {
+        Swal.fire({
+          title: t.register.alerts.incompleteTitle,
+          text: `${t.register.alerts.incompleteText} (${field.label})`,
+          icon: 'warning',
+          confirmButtonText: t.register.alerts.ok,
+          confirmButtonColor: '#6366f1'
+        });
+        return;
+      }
+    }
+
     setLoading(true);
     setResult(null);
 
@@ -171,6 +202,7 @@ function RegisterPageContent() {
         ...form,
         organization_type_id: typeof orgChoice === 'number' ? orgChoice : null,
         organization_type_other: orgChoice === 'other' ? orgOther.trim() : null,
+        custom_fields: customValues,
       });
       if (data) {
         setResult({
@@ -181,6 +213,8 @@ function RegisterPageContent() {
         setForm({ fullname: '', company: '', position: '', email: '', phone: '', profile_picture: '', attendee_type: 'General', pdpa_consent: true });
         setOrgChoice(null);
         setOrgOther('');
+        setCustomValues({});
+        setWizardStep(1);
         
         Swal.fire({
           title: t.register.alerts.successTitle,
@@ -233,6 +267,146 @@ function RegisterPageContent() {
       setLinkCopied(true);
       setTimeout(() => setLinkCopied(false), 2500);
     }
+  };
+
+  const handleCustomImageUpload = (fieldKey: string, file: File) => {
+    if (file.size > 3 * 1024 * 1024) {
+      Swal.fire(t.register.alerts.incompleteTitle, t.register.errors.PHOTO_TOO_LARGE, 'warning');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setCustomValues((prev) => ({ ...prev, [fieldKey]: String(reader.result || '') }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const renderCustomField = (field: CustomFieldDef) => {
+    const val = customValues[field.key];
+    const reqMark = field.required ? <span className="text-rose-400"> *</span> : null;
+    const refImage = field.image ? (
+      <div className="mb-3 rounded-2xl overflow-hidden border border-white/15 bg-black/25 p-2">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={field.image} alt={field.label} className="w-full max-h-60 object-contain rounded-xl mx-auto" />
+      </div>
+    ) : null;
+    if (field.type === 'textarea') {
+      return (
+        <div key={field.key}>
+          <label className="block text-sm font-semibold text-slate-300 mb-1.5">{field.label}{reqMark}</label>
+          {refImage}
+          <textarea
+            rows={3}
+            required={field.required}
+            value={typeof val === 'string' ? val : ''}
+            onChange={(e) => setCustomValues((prev) => ({ ...prev, [field.key]: e.target.value }))}
+            className="w-full px-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all"
+            placeholder={field.label}
+          />
+        </div>
+      );
+    }
+    if (field.type === 'select') {
+      return (
+        <div key={field.key}>
+          <label className="block text-sm font-semibold text-slate-300 mb-1.5">{field.label}{reqMark}</label>
+          {refImage}
+          <select
+            required={field.required}
+            value={typeof val === 'string' ? val : ''}
+            onChange={(e) => setCustomValues((prev) => ({ ...prev, [field.key]: e.target.value }))}
+            className="w-full px-4 py-3 bg-surface/80 border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white text-sm transition-all"
+          >
+            <option value="">{t.register.form.selectOption}</option>
+            {field.options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+          </select>
+        </div>
+      );
+    }
+    if (field.type === 'radio') {
+      return (
+        <div key={field.key}>
+          <span className="block text-sm font-semibold text-slate-300 mb-2">{field.label}{reqMark}</span>
+          {refImage}
+          <div className="flex flex-wrap gap-2">
+            {field.options.map((opt) => (
+              <label key={opt} className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-sm cursor-pointer transition-all ${val === opt ? 'bg-indigo-500/20 border-cyan-400 text-white font-semibold' : 'bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.07]'}`}>
+                <input
+                  type="radio"
+                  name={`cf-${field.key}`}
+                  checked={val === opt}
+                  onChange={() => setCustomValues((prev) => ({ ...prev, [field.key]: opt }))}
+                  className="accent-cyan-400"
+                />
+                <span>{opt}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      );
+    }
+    if (field.type === 'checkbox') {
+      const selected = Array.isArray(val) ? val : [];
+      return (
+        <div key={field.key}>
+          <span className="block text-sm font-semibold text-slate-300 mb-2">{field.label}{reqMark}</span>
+          {refImage}
+          <div className="flex flex-wrap gap-2.5">
+            {field.options.map((opt) => {
+              const checked = selected.includes(opt);
+              return (
+                <label key={opt} className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-sm cursor-pointer transition-all ${checked ? 'bg-indigo-500/20 border-cyan-400 text-white font-semibold' : 'bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.07]'}`}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => {
+                      const next = e.target.checked ? [...selected, opt] : selected.filter((x) => x !== opt);
+                      setCustomValues((prev) => ({ ...prev, [field.key]: next }));
+                    }}
+                    className="w-4 h-4 accent-cyan-400"
+                  />
+                  <span>{opt}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+    if (field.type === 'image') {
+      const img = typeof val === 'string' ? val : '';
+      return (
+        <div key={field.key} className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="block text-sm font-semibold text-slate-300">{field.label}{reqMark}</span>
+            {img && <button type="button" onClick={() => setCustomValues((prev) => ({ ...prev, [field.key]: '' }))} className="text-xs text-rose-300 hover:underline">{t.register.form.removeImage}</button>}
+          </div>
+          <label className="block rounded-xl border border-dashed border-white/20 bg-white/[0.03] p-4 text-center cursor-pointer hover:border-cyan-400/50 transition-all">
+            {img ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={img} alt={field.label} className="max-h-48 mx-auto rounded-lg object-contain" />
+            ) : (
+              <span className="text-sm text-slate-400 flex items-center justify-center gap-2"><Camera className="w-4 h-4" />{t.register.form.uploadImage}</span>
+            )}
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && handleCustomImageUpload(field.key, e.target.files[0])} />
+          </label>
+        </div>
+      );
+    }
+    return (
+      <div key={field.key}>
+        <label className="block text-sm font-semibold text-slate-300 mb-1.5">{field.label}{reqMark}</label>
+        {refImage}
+        <input
+          type="text"
+          required={field.required}
+          value={typeof val === 'string' ? val : ''}
+          onChange={(e) => setCustomValues((prev) => ({ ...prev, [field.key]: e.target.value }))}
+          className="w-full px-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all"
+          placeholder={field.label}
+        />
+      </div>
+    );
   };
 
   // Download beautifully formatted ticket image using html-to-image
@@ -299,10 +473,20 @@ function RegisterPageContent() {
     }
   };
 
+  const infoSection = (settings.registration_brochure_image || settings.registration_objectives || settings.registration_terms) ? (
+    <section className={`registration-info-card glass-panel rounded-2xl p-6 sm:p-8 border border-indigo-300/15 shadow-2xl space-y-7 relative overflow-hidden ${layout === 'split' ? '' : 'max-w-4xl mx-auto'}`}>
+      <div className="absolute -right-28 -top-28 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
+      {settings.registration_brochure_image && <div className="relative rounded-2xl overflow-hidden border border-white/10 bg-black/20"><img src={settings.registration_brochure_image} alt={t.register.info.brochureAlt(settings.event_name)} className="w-full h-auto object-contain" /></div>}
+      {settings.registration_objectives && <div className="relative"><h3 className="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-3 mb-4"><span className="w-10 h-10 rounded-xl bg-cyan-400/10 border border-cyan-300/20 flex items-center justify-center"><Target className="w-5 h-5 text-cyan-300"/></span>{t.register.info.objectives}</h3><div className="space-y-3">{settings.registration_objectives.split('\n').filter(Boolean).map((line,index)=><div key={index} className="flex items-start gap-3 text-sm sm:text-base text-slate-300 leading-relaxed"><span className="mt-2 w-2 h-2 rounded-full bg-gradient-to-r from-indigo-400 to-cyan-300 shadow-[0_0_10px_rgba(103,232,249,.65)] shrink-0"/><span>{line}</span></div>)}</div></div>}
+      {settings.registration_terms && <div className="relative rounded-2xl bg-amber-500/[.055] border border-amber-300/15 p-5"><h3 className="text-lg sm:text-xl font-extrabold text-amber-100 flex items-center gap-2 mb-3"><ClipboardCheck className="w-5 h-5 text-amber-300"/>{t.register.info.terms}</h3><div className="space-y-2">{settings.registration_terms.split('\n').filter(Boolean).map((line,index)=><p key={index} className="text-sm sm:text-base text-slate-300 leading-relaxed flex gap-2"><span className="text-amber-300 font-bold">{index+1}.</span>{line}</p>)}</div></div>}
+      <div className="relative text-xs text-slate-500 flex items-center gap-2"><Info className="w-4 h-4"/>{t.register.info.readBefore}</div>
+    </section>
+  ) : null;
+
   return (
     <>
-    <div className="max-w-5xl mx-auto space-y-7 pb-12 pt-8">
-      {settings.registration_hero_image && (
+    <div className={`${layout === 'split' ? 'max-w-7xl' : 'max-w-5xl'} mx-auto space-y-7 pb-12 pt-8`}>
+      {layout !== 'split' && settings.registration_hero_image && (
         <div className="registration-hero-card relative aspect-[16/7] rounded-xl overflow-hidden border border-cyan-300/20 shadow-[0_25px_80px_rgba(37,99,235,.2)] animate-fade-in">
           <img src={settings.registration_hero_image} alt={t.register.heroAlt(settings.event_name)} className="w-full h-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-surface-5/80 via-transparent to-indigo-950/10" />
@@ -436,10 +620,35 @@ function RegisterPageContent() {
         </div>
       )}
 
-      {/* Registration Form */}
-      <form onSubmit={handleSubmit} className="glass-panel rounded-3xl p-6 sm:p-8 border border-white/10 shadow-2xl space-y-6 max-w-2xl mx-auto">
-        <div className="space-y-4">
+      {/* Registration Form (wrapped in split/cover/wizard layout based on Settings) */}
+      <div className={layout === 'split' ? 'grid grid-cols-1 lg:grid-cols-12 gap-8 items-start' : ''}>
+        {layout === 'split' && (
+          <div className="lg:col-span-5 space-y-6 lg:sticky lg:top-24">
+            {settings.registration_hero_image && (
+              <div className="registration-hero-card relative aspect-[16/9] rounded-2xl overflow-hidden border border-cyan-300/20 shadow-2xl">
+                <img src={settings.registration_hero_image} alt={t.register.heroAlt(settings.event_name)} className="w-full h-full object-cover" />
+                <div className="absolute inset-0 bg-gradient-to-t from-surface-5/80 via-transparent to-indigo-950/10" />
+                <div className="absolute left-4 right-4 bottom-4"><h2 className="text-xl font-black text-white">{settings.event_name}</h2></div>
+              </div>
+            )}
+            {infoSection}
+          </div>
+        )}
+
+      <form onSubmit={handleSubmit} className={`glass-panel rounded-3xl p-6 sm:p-8 border border-white/10 shadow-2xl space-y-6 ${layout === 'split' ? 'lg:col-span-7 w-full' : layout === 'cover' ? 'max-w-2xl mx-auto relative z-10 -mt-12 sm:-mt-16' : 'max-w-2xl mx-auto'}`}>
+        {layout === 'wizard' && (
+          <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/10 text-xs sm:text-sm font-bold">
+            <button type="button" onClick={() => setWizardStep(1)} className={`flex-1 py-2 px-3 rounded-xl transition-all ${wizardStep === 1 ? 'text-on-accent shadow-lg' : 'bg-white/5 text-slate-400'}`} style={wizardStep === 1 ? { background: palette.ctaGradient } : undefined}>
+              {t.register.form.step1}
+            </button>
+            <button type="button" onClick={() => setWizardStep(2)} className={`flex-1 py-2 px-3 rounded-xl transition-all ${wizardStep === 2 ? 'text-on-accent shadow-lg' : 'bg-white/5 text-slate-400'}`} style={wizardStep === 2 ? { background: palette.ctaGradient } : undefined}>
+              {t.register.form.step2}
+            </button>
+          </div>
+        )}
+        <div className={`space-y-4 ${layout === 'wizard' && wizardStep === 2 ? 'hidden' : ''}`}>
           {/* Profile Picture Upload */}
+          {baseFields.profile_picture.enabled && (
           <div className="flex flex-col items-center justify-center mb-6">
             <div className="relative group cursor-pointer w-full max-w-[200px]" onClick={() => document.getElementById('profile_upload')?.click()}>
               <div className="w-full aspect-square rounded-2xl overflow-hidden border-2 border-dashed border-indigo-500/50 bg-indigo-950/30 flex flex-col items-center justify-center text-indigo-400 group-hover:border-cyan-400 group-hover:text-cyan-400 transition-all shadow-lg">
@@ -448,7 +657,7 @@ function RegisterPageContent() {
                 ) : (
                   <>
                     <Camera className="w-8 h-8 mb-1 opacity-60" />
-                    <span className="text-[10px] font-semibold opacity-80">{t.register.form.takePhoto}</span>
+                    <span className="text-[10px] font-semibold opacity-80">{baseFields.profile_picture.label?.trim() || t.register.form.takePhoto}{baseFields.profile_picture.required ? ' *' : ''}</span>
                   </>
                 )}
               </div>
@@ -470,11 +679,12 @@ function RegisterPageContent() {
               {t.register.form.photoHint}
             </p>
           </div>
+          )}
 
           {/* Fullname */}
           <div>
             <label className="block text-sm font-semibold text-slate-300 mb-1.5">
-              {t.register.form.fullName} <span className="text-rose-400">*</span>
+              {baseFields.fullname.label?.trim() || t.register.form.fullName} <span className="text-rose-400">*</span>
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -493,9 +703,10 @@ function RegisterPageContent() {
           </div>
 
           {/* Company */}
+          {baseFields.company.enabled && (
           <div>
             <label className="block text-sm font-semibold text-slate-300 mb-1.5">
-              {t.register.form.company} <span className="text-rose-400">*</span>
+              {baseFields.company.label?.trim() || t.register.form.company} {baseFields.company.required && <span className="text-rose-400">*</span>}
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -503,7 +714,7 @@ function RegisterPageContent() {
               </div>
               <input
                 type="text"
-                required
+                required={baseFields.company.required}
                 value={form.company}
                 maxLength={150}
                 onChange={(e) => setForm({ ...form, company: e.target.value })}
@@ -512,11 +723,13 @@ function RegisterPageContent() {
               />
             </div>
           </div>
+          )}
 
           {/* Position */}
+          {baseFields.position.enabled && (
           <div>
             <label className="block text-sm font-semibold text-slate-300 mb-1.5">
-              {t.register.form.position}
+              {baseFields.position.label?.trim() || t.register.form.position} {baseFields.position.required && <span className="text-rose-400">*</span>}
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -524,6 +737,7 @@ function RegisterPageContent() {
               </div>
               <input
                 type="text"
+                required={baseFields.position.required}
                 value={form.position}
                 maxLength={100}
                 onChange={(e) => setForm({ ...form, position: e.target.value })}
@@ -532,12 +746,14 @@ function RegisterPageContent() {
               />
             </div>
           </div>
+          )}
 
-          {/* Organization type (required) */}
+          {/* Organization type */}
+          {baseFields.organization_type.enabled && (
           <div id="register-org-type">
             <OrganizationTypeField
               variant="form"
-              required
+              required={baseFields.organization_type.required}
               idPrefix="register-org"
               types={orgTypes}
               choice={orgChoice}
@@ -546,12 +762,15 @@ function RegisterPageContent() {
               onChange={(choice, other) => { setOrgChoice(choice); setOrgOther(other); setOrgError(''); }}
             />
           </div>
+          )}
 
           {/* Email & Phone Grid */}
+          {(baseFields.email.enabled || baseFields.phone.enabled) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {baseFields.email.enabled && (
             <div>
               <label className="block text-sm font-semibold text-slate-300 mb-1.5">
-                {t.register.form.email}
+                {baseFields.email.label?.trim() || t.register.form.email} {baseFields.email.required && <span className="text-rose-400">*</span>}
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -559,18 +778,21 @@ function RegisterPageContent() {
                 </div>
                 <input
                   type="email"
+                  required={baseFields.email.required}
                   value={form.email}
-                maxLength={255}
+                  maxLength={255}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   className="w-full pl-10 pr-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all"
                   placeholder="contact@company.com"
                 />
               </div>
             </div>
+            )}
 
+            {baseFields.phone.enabled && (
             <div>
               <label className="block text-sm font-semibold text-slate-300 mb-1.5">
-                {t.register.form.phone} <span className="text-rose-400">*</span>
+                {baseFields.phone.label?.trim() || t.register.form.phone} {baseFields.phone.required && <span className="text-rose-400">*</span>}
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -578,20 +800,30 @@ function RegisterPageContent() {
                 </div>
                 <input
                   type="tel"
-                  required
+                  required={baseFields.phone.required}
                   value={form.phone}
-                maxLength={50}
+                  maxLength={50}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   className="w-full pl-10 pr-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all"
                   placeholder="08x-xxx-xxxx"
                 />
               </div>
             </div>
+            )}
           </div>
+          )}
         </div>
 
+        {/* Dynamic Custom Fields from Settings */}
+        {customFields.length > 0 && (
+          <div className={`space-y-4 pt-2 border-t border-white/10 ${layout === 'wizard' && wizardStep === 1 ? 'hidden' : ''}`}>
+            <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">{t.register.form.extraSection}</h3>
+            {customFields.map(renderCustomField)}
+          </div>
+        )}
+
         {/* PDPA Consent Box (REQ-02) */}
-        <div className="p-4 rounded-2xl bg-indigo-950/30 border border-indigo-500/20 space-y-2">
+        <div className={`p-4 rounded-2xl bg-indigo-950/30 border border-indigo-500/20 space-y-2 ${layout === 'wizard' && wizardStep === 1 ? 'hidden' : ''}`}>
           <label className="flex items-start gap-3 cursor-pointer">
             <input
               type="checkbox"
@@ -610,35 +842,52 @@ function RegisterPageContent() {
           </label>
         </div>
 
-        {/* Submit button */}
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full py-4 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-on-accent font-bold text-sm shadow-xl shadow-indigo-600/30 hover:shadow-indigo-600/50 hover:scale-[1.01] active:scale-[0.99] transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 border border-white/10"
-        >
-          {loading ? (
-            <>
-              <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              <span>{t.register.form.submitting}</span>
-            </>
-          ) : (
-            <>
-              <span>{t.register.form.submit}</span>
-              <ArrowRight className="w-4 h-4" />
-            </>
+        {/* Wizard Step 1 Next button OR Submit button */}
+        {layout === 'wizard' && wizardStep === 1 ? (
+          <button
+            type="button"
+            onClick={() => setWizardStep(2)}
+            style={{ background: palette.ctaGradient }}
+            className="w-full py-4 rounded-xl text-on-accent font-bold text-sm shadow-xl hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2 border border-white/10"
+          >
+            <span>{t.register.form.next}</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        ) : (
+        <div className="flex gap-3">
+          {layout === 'wizard' && (
+            <button
+              type="button"
+              onClick={() => setWizardStep(1)}
+              className="px-5 py-4 rounded-xl bg-white/5 border border-white/10 text-slate-200 font-bold text-sm hover:bg-white/10 transition-all"
+            >
+              {t.register.form.back}
+            </button>
           )}
-        </button>
+          <button
+            type="submit"
+            disabled={loading}
+            style={{ background: palette.ctaGradient }}
+            className="flex-1 py-4 rounded-xl text-on-accent font-bold text-sm shadow-xl hover:scale-[1.01] active:scale-[0.99] transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 border border-white/10"
+          >
+            {loading ? (
+              <>
+                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                <span>{t.register.form.submitting}</span>
+              </>
+            ) : (
+              <>
+                <span>{t.register.form.submit}</span>
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
+          </button>
+        </div>
+        )}
       </form>
+      </div>
 
-      {(settings.registration_brochure_image || settings.registration_objectives || settings.registration_terms) && (
-        <section className="registration-info-card glass-panel rounded-2xl p-6 sm:p-8 border border-indigo-300/15 shadow-2xl space-y-7 relative overflow-hidden max-w-4xl mx-auto">
-          <div className="absolute -right-28 -top-28 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
-          {settings.registration_brochure_image && <div className="relative rounded-2xl overflow-hidden border border-white/10 bg-black/20"><img src={settings.registration_brochure_image} alt={t.register.info.brochureAlt(settings.event_name)} className="w-full h-auto object-contain" /></div>}
-          {settings.registration_objectives && <div className="relative"><h3 className="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-3 mb-4"><span className="w-10 h-10 rounded-xl bg-cyan-400/10 border border-cyan-300/20 flex items-center justify-center"><Target className="w-5 h-5 text-cyan-300"/></span>{t.register.info.objectives}</h3><div className="space-y-3">{settings.registration_objectives.split('\n').filter(Boolean).map((line,index)=><div key={index} className="flex items-start gap-3 text-sm sm:text-base text-slate-300 leading-relaxed"><span className="mt-2 w-2 h-2 rounded-full bg-gradient-to-r from-indigo-400 to-cyan-300 shadow-[0_0_10px_rgba(103,232,249,.65)] shrink-0"/><span>{line}</span></div>)}</div></div>}
-          {settings.registration_terms && <div className="relative rounded-2xl bg-amber-500/[.055] border border-amber-300/15 p-5"><h3 className="text-lg sm:text-xl font-extrabold text-amber-100 flex items-center gap-2 mb-3"><ClipboardCheck className="w-5 h-5 text-amber-300"/>{t.register.info.terms}</h3><div className="space-y-2">{settings.registration_terms.split('\n').filter(Boolean).map((line,index)=><p key={index} className="text-sm sm:text-base text-slate-300 leading-relaxed flex gap-2"><span className="text-amber-300 font-bold">{index+1}.</span>{line}</p>)}</div></div>}
-          <div className="relative text-xs text-slate-500 flex items-center gap-2"><Info className="w-4 h-4"/>{t.register.info.readBefore}</div>
-        </section>
-      )}
+      {layout !== 'split' && infoSection}
 
     </div>
 

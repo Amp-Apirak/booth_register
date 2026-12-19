@@ -69,7 +69,8 @@ CREATE TABLE participants (
     profile_picture TEXT, -- Data URL of the attendee photo (shown on LED welcome / lucky draw)
     attendee_type VARCHAR(50) DEFAULT 'General', -- 'General' | 'VIP'
     organization_type_id INTEGER REFERENCES organization_types(org_type_id) ON DELETE SET NULL,
-    organization_type_other VARCHAR(150) -- free text when "อื่นๆ / Other" was chosen
+    organization_type_other VARCHAR(150), -- free text when "อื่นๆ / Other" was chosen
+    custom_fields JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 CREATE INDEX idx_participants_org_type ON participants(organization_type_id);
 

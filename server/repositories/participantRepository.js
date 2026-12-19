@@ -2,12 +2,19 @@ const db = require('../config/db');
 
 class ParticipantRepository {
   /**
+   * Ensures custom_fields JSONB column exists on existing databases.
+   */
+  async initTable() {
+    await db.query(`ALTER TABLE participants ADD COLUMN IF NOT EXISTS custom_fields JSONB NOT NULL DEFAULT '{}'::jsonb;`);
+  }
+
+  /**
    * Retrieves all registered participants with computed check-in status.
    */
   async getAll() {
     const queryStr = `
       SELECT p.participant_id AS id, p.event_id, p.fullname AS name, p.company, p.position, p.email, p.phone, p.ticket_code, p.registered_at, p.profile_picture, p.attendee_type,
-             p.organization_type_id, p.organization_type_other, c.checked_in_at,
+             p.organization_type_id, p.organization_type_other, p.custom_fields, c.checked_in_at,
              CASE WHEN c.checkin_id IS NOT NULL THEN 'Checked-in' ELSE 'Pending' END AS status
       FROM participants p
       LEFT JOIN checkins c ON p.participant_id = c.participant_id
@@ -36,7 +43,7 @@ class ParticipantRepository {
   async getById(id) {
     const queryStr = `
       SELECT p.participant_id AS id, p.event_id, p.fullname AS name, p.company, p.position, p.email, p.phone, p.ticket_code, p.registered_at, p.profile_picture, p.attendee_type,
-             p.organization_type_id, p.organization_type_other, c.checked_in_at,
+             p.organization_type_id, p.organization_type_other, p.custom_fields, c.checked_in_at,
              CASE WHEN c.checkin_id IS NOT NULL THEN 'Checked-in' ELSE 'Pending' END AS status
       FROM participants p
       LEFT JOIN checkins c ON p.participant_id = c.participant_id
@@ -53,7 +60,7 @@ class ParticipantRepository {
   async getByTicketCode(ticketCode) {
     const queryStr = `
       SELECT p.participant_id AS id, p.event_id, p.fullname AS name, p.company, p.position, p.email, p.phone, p.ticket_code, p.registered_at, p.profile_picture, p.attendee_type,
-             p.organization_type_id, p.organization_type_other, c.checked_in_at,
+             p.organization_type_id, p.organization_type_other, p.custom_fields, c.checked_in_at,
              CASE WHEN c.checkin_id IS NOT NULL THEN 'Checked-in' ELSE 'Pending' END AS status
       FROM participants p
       LEFT JOIN checkins c ON p.participant_id = c.participant_id
@@ -68,10 +75,10 @@ class ParticipantRepository {
    */
   async create(data) {
     const queryStr = `
-      INSERT INTO participants (event_id, ticket_code, fullname, company, position, email, phone, profile_picture, attendee_type, organization_type_id, organization_type_other)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      INSERT INTO participants (event_id, ticket_code, fullname, company, position, email, phone, profile_picture, attendee_type, organization_type_id, organization_type_other, custom_fields)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
       RETURNING participant_id AS id, event_id, fullname AS name, company, position, email, phone, ticket_code, registered_at, profile_picture, attendee_type,
-                organization_type_id, organization_type_other;
+                organization_type_id, organization_type_other, custom_fields;
     `;
     const values = [
       data.event_id || 1, // single-event system: event 1
@@ -84,7 +91,8 @@ class ParticipantRepository {
       data.profile_picture || null,
       data.attendee_type || 'General',
       data.organization_type_id ?? null,
-      data.organization_type_other ?? null
+      data.organization_type_other ?? null,
+      JSON.stringify(data.custom_fields || {})
     ];
     const result = await db.query(queryStr, values);
     
@@ -103,9 +111,10 @@ class ParticipantRepository {
       UPDATE participants 
       SET fullname = $1, company = $2, position = $3, email = $4, phone = $5, profile_picture = $6, attendee_type = $7,
           organization_type_id = CASE WHEN $9 THEN $10::int ELSE organization_type_id END,
-          organization_type_other = CASE WHEN $9 THEN $11::varchar ELSE organization_type_other END
+          organization_type_other = CASE WHEN $9 THEN $11::varchar ELSE organization_type_other END,
+          custom_fields = CASE WHEN $12 THEN $13::jsonb ELSE custom_fields END
       WHERE participant_id = $8
-      RETURNING participant_id AS id, event_id, fullname AS name, company, position, email, phone, registered_at, profile_picture, attendee_type;
+      RETURNING participant_id AS id, event_id, fullname AS name, company, position, email, phone, registered_at, profile_picture, attendee_type, custom_fields;
     `;
     const values = [
       data.name,
@@ -119,7 +128,9 @@ class ParticipantRepository {
       // organization type is only changed when the caller sent it
       data.organization_type !== undefined,
       data.organization_type?.organization_type_id ?? null,
-      data.organization_type?.organization_type_other ?? null
+      data.organization_type?.organization_type_other ?? null,
+      data.custom_fields !== undefined,
+      JSON.stringify(data.custom_fields || {})
     ];
     const result = await db.query(queryStr, values);
     if (!result.rows[0]) return null;
