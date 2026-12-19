@@ -133,7 +133,7 @@ function NavigationContent() {
     return (
       <header className="sticky top-0 z-50 px-4 sm:px-6 lg:px-8 py-3">
         {/* phones: event name on the first row, language/theme + "find my ticket" on the second (inside the card) */}
-        <div className="glass-panel rounded-2xl mx-auto max-w-3xl px-5 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 border border-white/10 shadow-2xl backdrop-blur-2xl">
+        <div className="glass-panel rounded-2xl mx-auto max-w-3xl px-5 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 border border-white/10 shadow-2xl">
           <Link href="/" className="flex items-center gap-3 sm:gap-4 min-w-0 group cursor-pointer hover:opacity-80 transition-opacity">
             {settings.event_logo ? (
               <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl flex items-center justify-center overflow-hidden bg-white/5 border border-white/10 shadow-lg p-1 group-hover:scale-105 transition-transform duration-300">
@@ -181,7 +181,7 @@ function NavigationContent() {
 
   return (
     <header className="sticky top-0 z-50 px-4 sm:px-6 lg:px-8 py-3 w-full">
-      <nav className="glass-panel rounded-2xl mx-auto max-w-[1600px] px-4 sm:px-6 py-2.5 flex items-center justify-between border border-white/10 shadow-2xl backdrop-blur-2xl w-full">
+      <nav className="glass-panel rounded-2xl mx-auto max-w-[1600px] px-4 sm:px-6 py-2.5 flex items-center justify-between border border-white/10 shadow-2xl w-full">
           
           {/* Left: Brand Logo */}
         <div className="flex items-center shrink-0">
@@ -223,6 +223,7 @@ function NavigationContent() {
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={true}
                     className={`relative flex items-center gap-2 py-2 rounded-lg font-semibold transition-all duration-300 whitespace-nowrap shrink-0 ${compact ? 'px-2.5 text-[13px] 2xl:text-sm' : 'px-3.5 text-sm tracking-wide'} ${
                       isActive
                         ? 'text-on-accent bg-gradient-to-r from-indigo-600/80 to-purple-600/80 shadow-lg shadow-indigo-500/25 border border-indigo-400/30'
