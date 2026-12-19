@@ -63,8 +63,12 @@ export function PreferencesProvider({
     const urlLang = params.get('lang');
     const urlTheme = params.get('theme');
     const frame = requestAnimationFrame(() => {
-      if (isLang(urlLang)) setLang(urlLang);
-      if (isTheme(urlTheme)) setTheme(urlTheme);
+      const readCookie = (name: string) =>
+        document.cookie.split('; ').find((c) => c.startsWith(`${name}=`))?.split('=')[1];
+      const nextLang = isLang(urlLang) ? urlLang : readCookie(LANG_COOKIE);
+      const nextTheme = isTheme(urlTheme) ? urlTheme : readCookie(THEME_COOKIE);
+      if (isLang(nextLang)) setLang(nextLang);
+      if (isTheme(nextTheme)) setTheme(nextTheme);
     });
     return () => cancelAnimationFrame(frame);
   }, [setLang, setTheme]);
