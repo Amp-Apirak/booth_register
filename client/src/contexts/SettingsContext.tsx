@@ -1,7 +1,6 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { usePathname } from 'next/navigation';
 import api, { SystemSettings, DEFAULT_SETTINGS } from '@/lib/api';
 import { acquireSocket, releaseSocket } from '@/lib/socket';
 
@@ -20,7 +19,6 @@ const SettingsContext = createContext<SettingsContextType>({
 });
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
   const [settings, setSettings] = useState<SystemSettings>(defaultSettings);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -54,7 +52,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     setSettings(prev => ({ ...prev, ...newSettings }));
   };
 
-  // Dynamically update page title and favicon (re-applied on route changes so Next.js metadata doesn't reset it)
+  // Dynamically update page title and favicon without removing React-managed <head> nodes
   useEffect(() => {
     const titleName = settings.event_name?.trim();
     if (titleName) {
@@ -62,18 +60,17 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     }
 
     const href = settings.event_logo?.trim() || '/favicon.ico';
-    const existing = Array.from(document.querySelectorAll("link[rel~='icon'], link[rel='apple-touch-icon']"));
-    const alreadyMatches = existing.length > 0 && existing.every((el) => (el as HTMLLinkElement).getAttribute('href') === href);
-    if (!alreadyMatches) {
-      for (const el of existing) el.remove();
-      for (const rel of ['icon', 'shortcut icon']) {
-        const link = document.createElement('link');
-        link.rel = rel;
-        link.href = href;
-        document.head.appendChild(link);
-      }
+    let link = document.querySelector<HTMLLinkElement>("link[data-booth-favicon='1']");
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      link.setAttribute('data-booth-favicon', '1');
+      document.head.appendChild(link);
     }
-  }, [settings.event_name, settings.event_logo, pathname]);
+    if (link.getAttribute('href') !== href) {
+      link.href = href;
+    }
+  }, [settings.event_name, settings.event_logo]);
 
   return (
     <SettingsContext.Provider value={{ settings, updateSettingsContext, isLoading }}>
