@@ -618,7 +618,7 @@ function SettingsContent() {
                 <div className="space-y-2">
                   <label className="text-sm font-semibold text-slate-300 block">{t.settings.theme.presetLabel}</label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
-                    {(['tech', 'running', 'gala', 'eco', 'pastel'] as const).map((presetKey) => {
+                    {(Object.keys(THEME_PRESETS) as Array<Exclude<ThemePresetKey, 'custom'>>).map((presetKey) => {
                       const p = THEME_PRESETS[presetKey];
                       const active = themeInfo.theme_preset === presetKey;
                       return (
@@ -677,7 +677,7 @@ function SettingsContent() {
                       onChange={(e) => setThemeField('home_card_style', e.target.value as HomeCardStyle)}
                       className="w-full bg-surface/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/60"
                     >
-                      {(['holo', 'glass', 'bib', 'poster'] as const).map((cs) => (
+                      {(['holo', 'glass', 'bib', 'poster', 'neon', 'minimal', 'badge'] as const).map((cs) => (
                         <option key={cs} value={cs}>{t.settings.theme.cardStyles[cs]}</option>
                       ))}
                     </select>
@@ -689,7 +689,7 @@ function SettingsContent() {
                       onChange={(e) => setThemeField('home_bg_pattern', e.target.value as HomeBgPattern)}
                       className="w-full bg-surface/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/60"
                     >
-                      {(['aurora', 'grid', 'waves', 'photo'] as const).map((bp) => (
+                      {(['aurora', 'grid', 'waves', 'dots', 'mesh', 'spotlight', 'photo'] as const).map((bp) => (
                         <option key={bp} value={bp}>{t.settings.theme.bgPatterns[bp]}</option>
                       ))}
                     </select>
@@ -701,7 +701,7 @@ function SettingsContent() {
                       onChange={(e) => setThemeField('footer_style', e.target.value as FooterStyle)}
                       className="w-full bg-surface/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/60"
                     >
-                      {(['glass', 'gradient', 'minimal', 'image'] as const).map((fs) => (
+                      {(['glass', 'gradient', 'minimal', 'bordered', 'card', 'image'] as const).map((fs) => (
                         <option key={fs} value={fs}>{t.settings.theme.footerStyles[fs]}</option>
                       ))}
                     </select>
