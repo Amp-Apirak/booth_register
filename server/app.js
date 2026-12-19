@@ -1,4 +1,5 @@
 require('dotenv').config();
+const zlib = require('zlib');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -14,6 +15,25 @@ if (process.env.TRUST_PROXY) {
 
 // ── Security & Utility Middlewares ──
 app.use(helmet());
+// Compress JSON responses >= 1 KB when the client supports gzip (reduces WAN latency)
+app.use((req, res, next) => {
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    const accept = req.headers['accept-encoding'] || '';
+    if (!accept.includes('gzip') || res.headersSent) return origJson(body);
+    const payload = Buffer.from(JSON.stringify(body));
+    if (payload.length < 1024) return origJson(body);
+    zlib.gzip(payload, (err, compressed) => {
+      if (err) return origJson(body);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.end(compressed);
+    });
+    return res;
+  };
+  next();
+});
 // CORS_ORIGIN: comma-separated allowed origins (e.g. https://event-bbk.com); unset = allow all (dev)
 const corsOrigin = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim())

@@ -43,18 +43,22 @@ export default function EventBackdrop({ paused, viewport = false, subtle = false
       <div className={`${styles.aurora} ${styles.violet}`} style={{ background: `radial-gradient(circle, ${palette.c2}50, transparent 68%)` }} />
       <div className={`${styles.ribbon} ${styles.ribbonOne}`} />
       <div className={`${styles.ribbon} ${styles.ribbonTwo}`} />
-      <div className={styles.dust}>
-        {Array.from({ length: 28 }, (_, i) => (
-          <i key={i} style={{
-            '--x': `${(i * 37 + 9) % 100}%`,
-            '--y': `${(i * 29 + 13) % 100}%`,
-            '--delay': `${-i * 1.7}s`,
-            '--duration': `${12 + i % 5 * 3}s`,
-            '--size': `${i % 4 === 0 ? 3 : 2}px`,
-          } as CSSProperties} />
-        ))}
-      </div>
-      <div className={styles.trails}><i /><i /><i /></div>
+      {!subtle && (
+        <>
+          <div className={styles.dust}>
+            {Array.from({ length: 28 }, (_, i) => (
+              <i key={i} style={{
+                '--x': `${(i * 37 + 9) % 100}%`,
+                '--y': `${(i * 29 + 13) % 100}%`,
+                '--delay': `${-i * 1.7}s`,
+                '--duration': `${12 + i % 5 * 3}s`,
+                '--size': `${i % 4 === 0 ? 3 : 2}px`,
+              } as CSSProperties} />
+            ))}
+          </div>
+          <div className={styles.trails}><i /><i /><i /></div>
+        </>
+      )}
       <div className={styles.shade} />
     </div>
   );
