@@ -59,7 +59,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       document.title = `${titleName} • SCAN • CHECK-IN • SHOW`;
     }
 
-    const href = settings.event_logo?.trim() || '/favicon.ico';
+    const href = settings.event_logo?.trim() || '/default-favicon.ico';
     let link = document.querySelector<HTMLLinkElement>("link[data-booth-favicon='1']");
     if (!link) {
       link = document.createElement('link');
