@@ -82,6 +82,7 @@ router.delete('/events/:event_id/prizes/:prize_id', admin, (req, res) => prizeCo
 // Settings
 // ─────────────────────────────────────────────────
 router.get('/settings', (req, res) => settingsController.getSettings(req, res));
+router.get('/settings/image/:key', (req, res) => settingsController.getImage(req, res));
 router.put('/settings', admin, (req, res) => settingsController.updateSettings(req, res));
 
 // Event Agenda: public display feed + protected back-office replacement

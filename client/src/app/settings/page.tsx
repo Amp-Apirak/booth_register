@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Save, Image as ImageIcon, Settings, LayoutTemplate, Check, X as XIcon, MapPin, Map, Building2, Layers, CalendarClock, CalendarRange, Gift, PanelsTopLeft, Phone, Mail, MessageCircle, Users, ShieldCheck, LifeBuoy, Archive, Palette } from 'lucide-react';
 import api from '@/lib/api';
+import { compressImageFile } from '@/lib/compressImage';
 import { THEME_PRESETS, getThemePalette, type FooterStyle, type HomeBgPattern, type HomeCardStyle, type ThemePresetKey } from '@/lib/eventTheme';
 import { useSettings } from '@/contexts/SettingsContext';
 import { usePreferences } from '@/contexts/PreferencesContext';
@@ -137,19 +138,15 @@ function SettingsContent() {
       theme_color_3: p.c3,
     }));
   };
-  const readSimpleImage = (file: File, key: 'home_hero_image' | 'home_bg_image' | 'footer_bg_image') => {
-    if (file.size > 3 * 1024 * 1024) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      setThemeInfo((cur) => ({
-        ...cur,
-        [key]: dataUrl,
-        ...(key === 'home_bg_image' ? { home_bg_pattern: 'photo' } : {}),
-        ...(key === 'footer_bg_image' ? { footer_style: 'image' } : {}),
-      }));
-    };
-    reader.readAsDataURL(file);
+  const readSimpleImage = async (file: File, key: 'home_hero_image' | 'home_bg_image' | 'footer_bg_image') => {
+    if (file.size > 5 * 1024 * 1024) return;
+    const dataUrl = await compressImageFile(file, { maxDim: 1600, quality: 0.82 });
+    setThemeInfo((cur) => ({
+      ...cur,
+      [key]: dataUrl,
+      ...(key === 'home_bg_image' ? { home_bg_pattern: 'photo' } : {}),
+      ...(key === 'footer_bg_image' ? { footer_style: 'image' } : {}),
+    }));
   };
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState({ text: '', type: '' });

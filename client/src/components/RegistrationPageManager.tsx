@@ -8,6 +8,7 @@ import api, { parseBaseFields, parseCustomFields, type BaseFieldConfig, type Bas
 import { useSettings } from '@/contexts/SettingsContext';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import getCroppedImg from '@/lib/cropImage';
+import { compressImageFile } from '@/lib/compressImage';
 import { exportSection } from '@/lib/sectionExport';
 import { ExportExcelButton, ResetSectionButton } from '@/components/DataResetControls';
 import type { RegistrationLayout } from '@/lib/eventTheme';
@@ -63,11 +64,10 @@ export default function RegistrationPageManager() {
     catch { Swal.fire(t.registrationPage.alerts.cropFailedTitle, t.registrationPage.alerts.cropFailedText, 'error'); }
   };
 
-  const loadDraftImage = (file: File) => {
+  const loadDraftImage = async (file: File) => {
     if (file.size > 3 * 1024 * 1024) { Swal.fire(t.registrationPage.alerts.fileTooLargeTitle, t.registrationPage.alerts.fileTooLargeText, 'warning'); return; }
-    const reader = new FileReader();
-    reader.onload = () => setDraftImage(String(reader.result || ''));
-    reader.readAsDataURL(file);
+    const compressed = await compressImageFile(file, { maxDim: 900, quality: 0.8 });
+    setDraftImage(compressed);
   };
 
   const resetDraft = () => {

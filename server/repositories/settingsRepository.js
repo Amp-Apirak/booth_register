@@ -101,6 +101,11 @@ class SettingsRepository {
     return settings;
   }
 
+  async getSetting(key) {
+    const result = await query('SELECT value FROM settings WHERE key = $1', [key]);
+    return result.rows[0]?.value ?? DEFAULT_SETTINGS[key] ?? '';
+  }
+
   /**
    * Updates multiple settings
    * @param {Object} settingsObj - Key-value pairs of settings to update
