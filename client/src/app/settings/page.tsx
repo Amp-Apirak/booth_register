@@ -677,7 +677,7 @@ function SettingsContent() {
                       onChange={(e) => setThemeField('home_card_style', e.target.value as HomeCardStyle)}
                       className="w-full bg-surface/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/60"
                     >
-                      {(['holo', 'glass', 'bib', 'poster', 'neon', 'minimal', 'badge'] as const).map((cs) => (
+                      {(['holo', 'glass', 'bib', 'poster', 'neon', 'minimal', 'badge', 'split', 'floating', 'ticketStub'] as const).map((cs) => (
                         <option key={cs} value={cs}>{t.settings.theme.cardStyles[cs]}</option>
                       ))}
                     </select>
@@ -689,7 +689,7 @@ function SettingsContent() {
                       onChange={(e) => setThemeField('home_bg_pattern', e.target.value as HomeBgPattern)}
                       className="w-full bg-surface/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/60"
                     >
-                      {(['aurora', 'grid', 'waves', 'dots', 'mesh', 'spotlight', 'photo'] as const).map((bp) => (
+                      {(['aurora', 'grid', 'waves', 'dots', 'mesh', 'spotlight', 'stripes', 'hexagon', 'bokeh', 'photo'] as const).map((bp) => (
                         <option key={bp} value={bp}>{t.settings.theme.bgPatterns[bp]}</option>
                       ))}
                     </select>
@@ -701,7 +701,7 @@ function SettingsContent() {
                       onChange={(e) => setThemeField('footer_style', e.target.value as FooterStyle)}
                       className="w-full bg-surface/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/60"
                     >
-                      {(['glass', 'gradient', 'minimal', 'bordered', 'card', 'image'] as const).map((fs) => (
+                      {(['glass', 'gradient', 'minimal', 'bordered', 'card', 'dark', 'compact', 'image'] as const).map((fs) => (
                         <option key={fs} value={fs}>{t.settings.theme.footerStyles[fs]}</option>
                       ))}
                     </select>
@@ -848,6 +848,15 @@ function SettingsContent() {
                     {bgPat === 'spotlight' && (
                       <div className="absolute inset-0 pointer-events-none" style={{ background: `radial-gradient(ellipse 75% 55% at 50% 0%, ${p.c1}66, ${p.c2}28 50%, transparent 80%)` }} />
                     )}
+                    {bgPat === 'stripes' && (
+                      <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ backgroundImage: `repeating-linear-gradient(135deg, ${p.c1}55 0, ${p.c1}55 10px, transparent 10px, transparent 28px)` }} />
+                    )}
+                    {bgPat === 'hexagon' && (
+                      <div className="absolute inset-0 opacity-25 pointer-events-none" style={{ backgroundImage: `linear-gradient(30deg, ${p.c2}44 1px, transparent 1px), linear-gradient(150deg, ${p.c1}44 1px, transparent 1px)`, backgroundSize: '26px 26px' }} />
+                    )}
+                    {bgPat === 'bokeh' && (
+                      <div className="absolute inset-0 opacity-45 pointer-events-none" style={{ backgroundImage: `radial-gradient(circle at 20% 25%, ${p.c1}55 0 10%, transparent 25%), radial-gradient(circle at 75% 30%, ${p.c2}55 0 12%, transparent 28%), radial-gradient(circle at 45% 75%, ${p.c3}55 0 10%, transparent 25%)` }} />
+                    )}
 
                     <div className="relative z-10 flex items-center justify-between text-xs font-mono opacity-85">
                       <span className="flex items-center gap-2">
@@ -908,6 +917,29 @@ function SettingsContent() {
                           <div className="w-full h-40 rounded-2xl bg-slate-900 border border-white/25 overflow-hidden flex flex-col justify-between shadow-xl">
                             <div className="px-3 py-2 text-center text-xs font-black truncate" style={{ background: p.ctaGradient }}>{name}</div>
                             <div className="p-3 text-center text-[11px] font-mono text-slate-300">VIP LANYARD PASS</div>
+                          </div>
+                        ) : card === 'split' ? (
+                          <div className="w-full h-40 rounded-2xl bg-slate-900 border border-white/20 overflow-hidden grid grid-cols-12 shadow-xl">
+                            <div className="col-span-5" style={{ background: p.ctaGradient }} />
+                            <div className="col-span-7 p-3 flex flex-col justify-between">
+                              <span className="text-[10px] font-mono text-cyan-300">SPLIT PASS</span>
+                              <span className="text-sm font-black truncate">{name}</span>
+                              <span className="text-[10px] text-slate-400">QR READY</span>
+                            </div>
+                          </div>
+                        ) : card === 'floating' ? (
+                          <div className="w-full h-40 rounded-2xl border border-white/25 bg-white/10 p-4 flex flex-col justify-between shadow-xl">
+                            <span className="inline-block self-start px-2.5 py-1 rounded-lg text-[10px] font-bold" style={{ background: p.ctaGradient }}>EVENT DAY</span>
+                            <span className="text-base font-black truncate">{name}</span>
+                            <span className="text-[10px] text-slate-300">FLOATING CARD</span>
+                          </div>
+                        ) : card === 'ticketStub' ? (
+                          <div className="w-full h-40 rounded-2xl bg-slate-900 border border-white/20 overflow-hidden flex shadow-xl">
+                            <div className="flex-1 p-3 flex flex-col justify-between">
+                              <span className="text-[10px] font-mono text-amber-300">ADMIT ONE</span>
+                              <span className="text-sm font-black truncate">{name}</span>
+                            </div>
+                            <div className="w-16 border-l-2 border-dashed border-white/25 flex items-center justify-center text-[10px] font-mono font-bold" style={{ background: p.ctaGradient }}>QR</div>
                           </div>
                         ) : card === 'glass' ? (
                           <div className="w-full h-40 rounded-2xl border border-white/30 bg-white/10 backdrop-blur-md p-4 flex flex-col justify-between relative overflow-hidden shadow-xl">

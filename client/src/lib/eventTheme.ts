@@ -11,10 +11,15 @@ export type ThemePresetKey =
   | 'midnight'
   | 'corporate'
   | 'health'
+  | 'sunset'
+  | 'royal'
+  | 'cyberpunk'
+  | 'coffee'
+  | 'monochrome'
   | 'custom';
-export type HomeCardStyle = 'holo' | 'glass' | 'bib' | 'poster' | 'neon' | 'minimal' | 'badge';
-export type HomeBgPattern = 'aurora' | 'grid' | 'waves' | 'dots' | 'mesh' | 'spotlight' | 'photo';
-export type FooterStyle = 'glass' | 'gradient' | 'minimal' | 'bordered' | 'card' | 'image';
+export type HomeCardStyle = 'holo' | 'glass' | 'bib' | 'poster' | 'neon' | 'minimal' | 'badge' | 'split' | 'floating' | 'ticketStub';
+export type HomeBgPattern = 'aurora' | 'grid' | 'waves' | 'dots' | 'mesh' | 'spotlight' | 'stripes' | 'hexagon' | 'bokeh' | 'photo';
+export type FooterStyle = 'glass' | 'gradient' | 'minimal' | 'bordered' | 'card' | 'dark' | 'compact' | 'image';
 export type RegistrationLayout = 'classic' | 'split' | 'cover' | 'wizard';
 
 export const THEME_PRESETS: Record<Exclude<ThemePresetKey, 'custom'>, {
@@ -33,6 +38,11 @@ export const THEME_PRESETS: Record<Exclude<ThemePresetKey, 'custom'>, {
   midnight: { c1: '#7c3aed', c2: '#db2777', c3: '#f59e0b', toneCount: '3' },
   corporate: { c1: '#1d4ed8', c2: '#0f766e', c3: '#38bdf8', toneCount: '2' },
   health: { c1: '#0d9488', c2: '#38bdf8', c3: '#34d399', toneCount: '3' },
+  sunset: { c1: '#f97316', c2: '#ec4899', c3: '#8b5cf6', toneCount: '3' },
+  royal: { c1: '#1e3a8a', c2: '#eab308', c3: '#3b82f6', toneCount: '2' },
+  cyberpunk: { c1: '#06b6d4', c2: '#d946ef', c3: '#fde047', toneCount: '3' },
+  coffee: { c1: '#92400e', c2: '#d97706', c3: '#fbbf24', toneCount: '3' },
+  monochrome: { c1: '#334155', c2: '#64748b', c3: '#94a3b8', toneCount: '2' },
 };
 
 const HEX_RE = /^#[0-9a-f]{6}$/i;

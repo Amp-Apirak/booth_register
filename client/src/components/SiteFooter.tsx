@@ -60,9 +60,13 @@ export default function SiteFooter() {
           ? 'mx-4 sm:mx-8 mb-6 rounded-3xl border border-white/15 bg-surface/80 backdrop-blur-xl shadow-2xl'
           : footerStyle === 'bordered'
           ? 'border-t-2 border-transparent bg-surface/85 backdrop-blur-xl'
+          : footerStyle === 'dark'
+          ? 'border-t border-white/15 bg-slate-950/95'
+          : footerStyle === 'compact'
+          ? 'border-t border-white/10 bg-surface/55 backdrop-blur-md text-xs'
           : `border-t border-white/10 ${footerStyle === 'minimal' ? 'bg-surface/95' : 'bg-surface/70 backdrop-blur-xl'}`
       }`}
-      style={footerStyle === 'gradient' ? { background: palette.softGradient } : undefined}
+      style={footerStyle === 'gradient' ? { background: palette.softGradient } : footerStyle === 'dark' ? { boxShadow: `inset 0 1px 0 ${palette.c1}66` } : undefined}
     >
       {footerStyle === 'image' && footerBg && (
         // eslint-disable-next-line @next/next/no-img-element

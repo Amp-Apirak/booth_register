@@ -63,6 +63,31 @@ export default function EventBackdrop({ paused, viewport = false, subtle = false
           }}
         />
       )}
+      {pattern === 'stripes' && (
+        <div
+          className="absolute inset-0 opacity-20"
+          style={{
+            backgroundImage: `repeating-linear-gradient(135deg, ${palette.c1}44 0, ${palette.c1}44 12px, transparent 12px, transparent 36px)`,
+          }}
+        />
+      )}
+      {pattern === 'hexagon' && (
+        <div
+          className="absolute inset-0 opacity-20"
+          style={{
+            backgroundImage: `linear-gradient(30deg, ${palette.c2}33 1px, transparent 1px), linear-gradient(150deg, ${palette.c1}33 1px, transparent 1px)`,
+            backgroundSize: '36px 36px',
+          }}
+        />
+      )}
+      {pattern === 'bokeh' && (
+        <div
+          className="absolute inset-0 opacity-45"
+          style={{
+            backgroundImage: `radial-gradient(circle at 20% 25%, ${palette.c1}44 0 8%, transparent 22%), radial-gradient(circle at 75% 30%, ${palette.c2}44 0 10%, transparent 26%), radial-gradient(circle at 45% 75%, ${palette.c3}44 0 9%, transparent 24%)`,
+          }}
+        />
+      )}
       <div className={`${styles.aurora} ${styles.indigo}`} style={{ background: `radial-gradient(circle, ${palette.c1}55, transparent 68%)` }} />
       <div className={`${styles.aurora} ${styles.cyan}`} style={{ background: `radial-gradient(circle, ${palette.c3}4d, transparent 68%)` }} />
       <div className={`${styles.aurora} ${styles.violet}`} style={{ background: `radial-gradient(circle, ${palette.c2}50, transparent 68%)` }} />
