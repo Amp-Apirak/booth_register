@@ -1,6 +1,6 @@
 # Runbook — ติดตั้ง ใช้งาน และแก้ปัญหา
 
-ปรับปรุง: 2026-09-26 · ค่าตั้งค่าทั้งหมดดู [configuration.md](configuration.md)
+ปรับปรุง: 2026-12-19 · ค่าตั้งค่าทั้งหมดดู [configuration.md](configuration.md)
 
 ## 1. ติดตั้งเครื่องใหม่ (ครั้งแรก)
 
@@ -11,12 +11,18 @@ git clone https://github.com/Amp-Apirak/booth_register.git
 cd booth_register
 git checkout Dev                     # งานพัฒนาอยู่ที่ Dev
 ./scripts/setup.sh                   # สร้าง .env (สุ่มรหัส), เปิด DB, npm ci ทั้ง server/client
-cd server && node scripts/create-admin.js admin '<รหัสผ่าน>' Admin "System Admin"
 ```
+
+ตั้งค่ารหัสผ่านบัญชีหลัก 2 บัญชี (`admin` และ `User` ที่ลบไม่ได้) ใน `server/.env`:
+```env
+DEFAULT_ADMIN_PASSWORD=<รหัสผ่าน_admin_8ตัวขึ้นไป>
+DEFAULT_STAFF_PASSWORD=<รหัสผ่าน_User_8ตัวขึ้นไป>
+```
+*(หรือสร้างบัญชีเพิ่มเองด้วย `cd server && node scripts/create-admin.js admin '<รหัสผ่าน>' Admin "System Admin"`)*
 
 `setup.sh` รันซ้ำได้ ไม่เขียนทับ `.env` ที่มีอยู่
 
-ครั้งแรกที่สร้าง volume, PostgreSQL จะรัน `database/schema.sql` และ `database/seed.sql` อัตโนมัติ (มีข้อมูลงานตัวอย่าง + ผู้เข้าร่วม 12 คน) ตาราง `settings`, `agenda_items`, `lucky_draw_prizes`, `organization_types` (และคอลัมน์ประเภทองค์กรใน `participants`) ถูกสร้าง/เติมโดย server ทุกครั้งที่เปิด — **อัปเดตโค้ดบน server ที่มีข้อมูลอยู่แล้วให้ restart server หนึ่งครั้ง** ไม่ต้องรัน SQL เอง
+ครั้งแรกที่สร้าง volume, PostgreSQL จะรัน `database/schema.sql` และ `database/seed.sql` อัตโนมัติ (มีข้อมูลงานตัวอย่าง + ผู้เข้าร่วม 12 คน) ตาราง `settings`, `agenda_items`, `lucky_draw_prizes`, `organization_types`, `users` (และคอลัมน์ `custom_fields`, ประเภทองค์กรใน `participants`) ถูกสร้าง/เติมโดย server ทุกครั้งที่เปิด — **อัปเดตโค้ดบน server ที่มีข้อมูลอยู่แล้วให้ restart server หนึ่งครั้ง** ไม่ต้องรัน SQL เอง
 
 <details><summary>ติดตั้งด้วยมือ (ถ้าไม่ใช้ setup.sh)</summary>
 
@@ -44,12 +50,12 @@ cd client && npm run dev             # เว็บ :3000 (พอร์ตไม
 | `/ticket` | ค้นหา/แสดงตั๋ว QR | |
 | `/login` | เข้าสู่ระบบเจ้าหน้าที่ | |
 | `/scanner` | จุดสแกนเช็คอิน (กล้องหรือเครื่องยิงบาร์โค้ด) | ✅ |
-| `/dashboard` | จัดการผู้เข้าร่วม, นำเข้า/ส่งออก Excel | ✅ |
+| `/dashboard` | ผู้ลงทะเบียน (จัดการผู้เข้าร่วม, นำเข้า/ส่งออก Excel) | ✅ |
 | `/dashboard?tab=analytics` | รายงานและกราฟ (กรอง/ค้นหา/ช่วงวันเวลา) | ✅ |
 | `/dashboard/report` | รายงาน A4 สำหรับพิมพ์/บันทึก PDF (เปิดจากปุ่ม "พิมพ์รายงาน A4") | ✅ |
-| `/settings?tab=general\|agenda\|registration\|organizations\|prizes` | ตั้งค่างาน | ✅ |
+| `/settings?tab=general\|agenda\|registration\|organizations\|prizes\|backup` | ตั้งค่างาน, ธีม, ฟิลด์ลงทะเบียน, สำรองและรีเซ็ต | ✅ (Admin) |
 | `/signage?screen=welcome\|overview\|agenda\|lucky` | จอ LED (เปิดค้าง 1 จอ 1 URL; ต่อท้าย `&lang=en` / `&theme=light` ได้) | |
-| `/lucky-draw` | หน้าควบคุมการสุ่มรางวัล | |
+| `/lucky-draw` | หน้าควบคุมการสุ่มรางวัล (15 วิ + ขยายเต็มจอ) | ✅ |
 | `/privacy` | นโยบายความเป็นส่วนตัว | |
 
 **Production build** (เครื่องหน้างาน): `cd client && npm run build && npm start` · server ใช้ `npm start`

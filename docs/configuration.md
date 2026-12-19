@@ -1,6 +1,6 @@
 # การตั้งค่าระบบ (Configuration Reference)
 
-ปรับปรุง: 2026-09-26 · ใช้คู่กับ [runbook.md](runbook.md)
+ปรับปรุง: 2026-12-19 · ใช้คู่กับ [runbook.md](runbook.md)
 
 ระบบมีการตั้งค่า 3 ชั้น
 
@@ -36,6 +36,7 @@
 | `DB_NAME` | | `booth_register_db` | |
 | `DB_POOL_MAX` | | `20` | จำนวน connection สูงสุด |
 | `JWT_SECRET` | ✅ | — | ใช้เซ็น token เจ้าหน้าที่ (อายุ 12 ชม.) ไม่มี → server หยุดทันที · สร้าง: `openssl rand -hex 32` |
+| `DEFAULT_ADMIN_PASSWORD` / `DEFAULT_STAFF_PASSWORD` | | — | รหัสผ่านตั้งต้น (8+ ตัวอักษร) สำหรับสร้างบัญชีหลัก `admin` และ `User` อัตโนมัติตอนเปิดระบบ และคืนค่าเมื่อกดรีเซ็ตทั้งระบบ |
 | `SMTP_HOST` `SMTP_PORT` `SMTP_SECURE` `SMTP_USER` `SMTP_PASS` | | — | ส่งอีเมลตั๋วจริง; ถ้าไม่ตั้ง `SMTP_HOST` ระบบใช้บัญชีทดสอบ Ethereal (ไม่ถึงผู้รับจริง ดูลิงก์ preview ใน log) |
 | `SMTP_FROM` | | `SMTP_USER` | อีเมลผู้ส่งที่ mail server ยอมให้ใช้ · ชื่อผู้ส่งในอีเมลคือชื่องานจากหน้าตั้งค่า |
 | `TRUST_PROXY` | | — | หลัง reverse proxy (Caddy / k3s gateway) ตั้ง `1` เพื่อให้การจำกัด login ผิด / ค้นหาตั๋วผิด นับตามเครื่องผู้ใช้จริง (ตั้งไว้แล้วใน `deploy/`) · เครื่องพัฒนาไม่ต้องตั้ง |
@@ -47,6 +48,7 @@
 | ตัวแปร | ค่าเริ่มต้น | ความหมาย |
 |---|---|---|
 | `NEXT_PUBLIC_API_URL` | `http://localhost:3005` | URL ของ API ที่ **เบราว์เซอร์** เรียก (ฝังตอน build) · ถ้าเป็น `localhost` แต่เปิดหน้าเว็บจากเครื่องอื่นผ่าน IP (มือถือ, ทีวี, PC จอ LED) ระบบเรียก API ที่ IP เดียวกันให้อัตโนมัติ ไม่ต้องแก้ ([ADR-0016](adr/0016-live-updates-and-network-access.md)) · production ใส่โดเมนจริง |
+| `INTERNAL_API_URL` | — | (ไม่บังคับ) URL ภายในสำหรับ Pod ฝั่ง Server (`http://booth-server:3005` ใน k8s) |
 
 `client/next.config.ts` → `allowedDevOrigins` อนุญาตให้เปิด `npm run dev` จากเครื่องในวง LAN (192.168.x.x, 10.x.x.x, 172.x.x.x, *.local) มิฉะนั้น Next.js 16 ปฏิเสธไฟล์ JavaScript บนเครื่องเหล่านั้น (ปุ่มไม่ทำงาน ข้อมูลไม่อัปเดต) · ไม่มีผลกับ production
 
