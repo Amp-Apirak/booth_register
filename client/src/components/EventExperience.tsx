@@ -31,30 +31,30 @@ function EventSculpture({ name, settings, date, location }: { name: string; sett
         <div className={styles.sceneGlow} style={{ background: `radial-gradient(circle, ${palette.c1}55, ${palette.c3}22 45%, transparent 72%)` }} />
         <div className={styles.floor} />
         <div className={styles.sculpture}>
-          <div className={styles.orbit} style={{ borderColor: `${palette.c3}88` }} />
-          <div className={styles.orbitSecondary} style={{ borderColor: `${palette.c2}77` }} />
-          <div className="absolute inset-16 rounded-full border-2 border-dashed border-white/20 animate-[spin_20s_linear_infinite]" />
-          <div
-            className={styles.ticket}
-            style={{
-              background: `linear-gradient(135deg, ${palette.c1}aa, ${palette.c2}77, #0f172af2)`,
-              borderColor: `${palette.c3}99`,
-            }}
-          >
-            {heroImg && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={heroImg} alt="" className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none rounded-[inherit]" />
-            )}
-            <div className={styles.ticketTop}><Sparkles size={20} /><span>3D ORBIT<br /><b>EDITION.</b></span><ArrowUpRight size={19} /></div>
-            <div className={styles.ticketName}>{name}</div>
-            <div className={styles.ticketCaption}>DUAL RING 3D PASS</div>
-            <div className={styles.ticketBottom}><div className={styles.qr}><QrCode size={57} strokeWidth={1.5} /></div><div><span>ORBIT PASS</span><strong>SCAN &amp; ENTER</strong><small>{t.home.hero.sampleTicket}</small></div></div>
-            <div className={styles.ticketShine} />
+          <div className={styles.cubeStage}>
+            <div className={styles.cubeFace} style={{ transform: 'translateZ(110px)', background: `linear-gradient(135deg, ${palette.c1}cc, ${palette.c2}aa, #0f172aee)` }}>
+              {heroImg && <img src={heroImg} alt="" className="absolute inset-0 w-full h-full object-cover opacity-25 rounded-[26px]" />}
+              <span className="relative text-[10px] font-mono tracking-widest text-cyan-200">3D CUBE</span>
+              <strong className="relative text-lg font-black mt-1 line-clamp-2">{name}</strong>
+              <span className="relative text-[10px] mt-2 opacity-80">SCAN · CHECK-IN</span>
+            </div>
+            <div className={styles.cubeFace} style={{ transform: 'rotateY(180deg) translateZ(110px)', background: `linear-gradient(135deg, ${palette.c2}cc, #0f172aee)` }}>
+              <div className="p-2.5 rounded-xl bg-white text-slate-900"><QrCode size={64} /></div>
+              <span className="text-[10px] font-mono mt-2">DIGITAL PASS</span>
+            </div>
+            <div className={styles.cubeFace} style={{ transform: 'rotateY(90deg) translateZ(110px)', background: `linear-gradient(135deg, ${palette.c3}aa, #0f172aee)` }}>
+              <Sparkles size={34} className="text-cyan-200" />
+              <span className="text-xs font-bold mt-2">VIP ACCESS</span>
+            </div>
+            <div className={styles.cubeFace} style={{ transform: 'rotateY(-90deg) translateZ(110px)', background: `linear-gradient(135deg, ${palette.c1}aa, #0f172aee)` }}>
+              <Zap size={34} className="text-amber-300" />
+              <span className="text-xs font-bold mt-2">{date || 'EVENT DAY'}</span>
+            </div>
+            <div className={styles.cubeFace} style={{ transform: 'rotateX(90deg) translateZ(110px)', background: `${palette.c2}66` }} />
+            <div className={styles.cubeFace} style={{ transform: 'rotateX(-90deg) translateZ(110px)', background: `${palette.c1}66` }} />
           </div>
-          <div className={styles.satellite} />
-          <div className={styles.satelliteSmall} />
         </div>
-        <div className={styles.sceneLabel}><span /> CONNECTING PEOPLE. CREATING MOMENTS.</div>
+        <div className={styles.sceneLabel}><span /> 3D ROTATING CUBE · INTERACTIVE</div>
       </div>
     );
   }
@@ -64,29 +64,32 @@ function EventSculpture({ name, settings, date, location }: { name: string; sett
       <div className={styles.scene} aria-hidden="true">
         <div className={styles.sceneGlow} style={{ background: `radial-gradient(circle, ${palette.c2}55, transparent 70%)` }} />
         <div className={styles.sculpture}>
-          <div className={styles.orbit} />
+          <div className={styles.orbit} style={{ borderColor: `${palette.c3}99` }} />
+          <div className={styles.orbitSecondary} style={{ borderColor: `${palette.c2}88` }} />
           <div
-            className={styles.ticket}
+            className={styles.medallion3d}
             style={{
-              background: `linear-gradient(145deg, rgba(255,255,255,0.22), ${palette.c1}55, ${palette.c3}44)`,
-              backdropFilter: 'blur(14px)',
-              borderColor: 'rgba(255,255,255,0.45)',
+              background: `radial-gradient(circle at 30% 25%, rgba(255,255,255,0.28), ${palette.c1}aa 45%, #0b1022ee 85%)`,
+              border: '2px solid rgba(255,255,255,0.35)',
+              boxShadow: `0 0 60px ${palette.c1}66, inset 0 0 30px rgba(255,255,255,0.2)`,
             }}
           >
             {heroImg && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={heroImg} alt="" className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none rounded-[inherit]" />
+              <img src={heroImg} alt="" className="absolute inset-0 w-full h-full object-cover opacity-30 pointer-events-none" />
             )}
-            <div className={styles.ticketTop}><Zap size={20} /><span>CRYSTAL<br /><b>PRISM 3D.</b></span><ArrowUpRight size={19} /></div>
-            <div className={styles.ticketName}>{name}</div>
-            <div className={styles.ticketCaption}>INTERACTIVE GLASS PASS</div>
-            <div className={styles.ticketBottom}><div className={styles.qr}><QrCode size={57} strokeWidth={1.5} /></div><div><span>PRISM TICKET</span><strong>VIP ACCESS</strong><small>{date || 'EVENT DAY'}</small></div></div>
+            <Sparkles size={24} className="relative text-cyan-200 mb-1" />
+            <span className="relative text-[10px] font-mono tracking-[0.2em] uppercase text-cyan-200">3D MEDALLION</span>
+            <div className="relative text-lg font-black leading-tight mt-1 line-clamp-2">{name}</div>
+            <div className="relative mt-2.5 p-2 rounded-xl bg-white text-slate-900 shadow">
+              <QrCode size={42} strokeWidth={1.6} />
+            </div>
             <div className={styles.ticketShine} />
           </div>
-          <div className={styles.floatingTag} style={{ right: '8px', top: '68px' }}><Check size={14} className="text-emerald-400" /><span>3D Live Tilt</span></div>
-          <div className={styles.floatingTag} style={{ left: '12px', bottom: '76px' }}><Sparkles size={14} className="text-cyan-300" /><span>Crystal Glass</span></div>
+          <div className={styles.satellite} />
+          <div className={styles.satelliteSmall} />
         </div>
-        <div className={styles.sceneLabel}><span /> CONNECTING PEOPLE. CREATING MOMENTS.</div>
+        <div className={styles.sceneLabel}><span /> 3D HOLOGRAM ORB · FLOATING</div>
       </div>
     );
   }
@@ -94,30 +97,31 @@ function EventSculpture({ name, settings, date, location }: { name: string; sett
   if (cardStyle === 'metallic3d') {
     return (
       <div className={styles.scene} aria-hidden="true">
-        <div className={styles.sceneGlow} style={{ background: `radial-gradient(circle, ${palette.c2}44, transparent 70%)` }} />
+        <div className={styles.sceneGlow} style={{ background: `radial-gradient(circle, ${palette.c2}55, transparent 70%)` }} />
         <div className={styles.floor} />
         <div className={styles.sculpture}>
-          <div className={styles.portal} style={{ opacity: 0.7 }}><div className={styles.portalCore} /></div>
+          <div className={styles.orbit} style={{ borderColor: 'rgba(251,191,36,0.45)' }} />
           <div
-            className={styles.ticket}
+            className={styles.shield3d}
             style={{
-              background: `linear-gradient(135deg, #1e293b, ${palette.c1}aa 40%, #0f172a 75%, ${palette.c2}88)`,
-              borderColor: 'rgba(251,191,36,0.55)',
-              boxShadow: '-4px 6px 0 rgba(251,191,36,0.35), -14px 24px 45px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.45)',
+              background: `linear-gradient(155deg, #fbbf24 0%, ${palette.c1} 35%, #0f172a 72%, ${palette.c2} 100%)`,
+              boxShadow: '0 30px 70px rgba(0,0,0,0.6)',
             }}
           >
             {heroImg && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={heroImg} alt="" className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none rounded-[inherit]" />
+              <img src={heroImg} alt="" className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none" />
             )}
-            <div className={styles.ticketTop}><Sparkles size={20} className="text-amber-300" /><span>METALLIC<br /><b>VIP PASS.</b></span><ArrowUpRight size={19} /></div>
-            <div className={styles.ticketName}>{name}</div>
-            <div className={styles.ticketCaption}>EXECUTIVE 3D EDITION</div>
-            <div className={styles.ticketBottom}><div className={styles.qr}><QrCode size={57} strokeWidth={1.5} /></div><div><span>GOLD ACCESS</span><strong>PRIORITY GATE</strong><small>{t.home.hero.sampleTicket}</small></div></div>
+            <span className="relative text-[10px] font-mono font-bold tracking-[0.22em] text-amber-200">VIP SHIELD</span>
+            <div className="relative text-xl font-black leading-tight mt-1.5 line-clamp-2">{name}</div>
+            <div className="relative my-3 p-2.5 rounded-2xl bg-white text-slate-900 shadow-lg">
+              <QrCode size={52} strokeWidth={1.6} />
+            </div>
+            <span className="relative text-[10px] font-mono text-amber-200/90">{date || 'OFFICIAL CREST'}</span>
             <div className={styles.ticketShine} />
           </div>
         </div>
-        <div className={styles.sceneLabel}><span /> CONNECTING PEOPLE. CREATING MOMENTS.</div>
+        <div className={styles.sceneLabel}><span /> 3D DIAMOND SHIELD · EXECUTIVE</div>
       </div>
     );
   }
@@ -126,31 +130,30 @@ function EventSculpture({ name, settings, date, location }: { name: string; sett
     return (
       <div className={styles.scene} aria-hidden="true">
         <div className={styles.sceneGlow} style={{ background: `radial-gradient(circle, ${palette.c3}44, transparent 70%)` }} />
-        <div className={styles.floor} />
         <div className={styles.sculpture}>
-          <div className="absolute inset-10 rounded-full border border-cyan-400/30 animate-ping" style={{ animationDuration: '4s' }} />
-          <div className={styles.orbit} style={{ borderColor: `${palette.c1}88` }} />
-          <div className={styles.orbitSecondary} style={{ borderColor: `${palette.c3}88` }} />
           <div
-            className={styles.ticket}
+            className={styles.radarDial3d}
             style={{
-              background: `linear-gradient(155deg, rgba(6,182,212,0.28), rgba(15,23,42,0.95) 55%, ${palette.c1}55)`,
-              borderColor: 'rgba(34,211,238,0.55)',
+              background: `radial-gradient(circle, ${palette.c1}33 0%, rgba(15,23,42,0.92) 70%)`,
+              border: `2px solid ${palette.c3}88`,
+              boxShadow: `0 25px 60px rgba(0,0,0,0.6), inset 0 0 40px ${palette.c3}33`,
             }}
           >
-            {heroImg && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={heroImg} alt="" className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none rounded-[inherit]" />
-            )}
-            <div className={styles.ticketTop}><Zap size={20} className="text-cyan-300" /><span>CYBER RADAR<br /><b>STAGE 3D.</b></span><ArrowUpRight size={19} /></div>
-            <div className={styles.ticketName}>{name}</div>
-            <div className={styles.ticketCaption}>REAL-TIME CHECK-IN</div>
-            <div className={styles.ticketBottom}><div className={styles.qr}><QrCode size={57} strokeWidth={1.5} /></div><div><span>LIVE SIGNAL</span><strong>0.1s SCAN</strong><small>{t.home.hero.sampleTicket}</small></div></div>
-            <div className={styles.ticketShine} />
+            <div
+              className="absolute inset-0 rounded-full animate-[spin_5s_linear_infinite]"
+              style={{ background: `conic-gradient(from 0deg, ${palette.c3}66 0deg, transparent 75deg, transparent 360deg)` }}
+            />
+            <div className="absolute inset-8 rounded-full border border-dashed border-cyan-300/35" />
+            <div className="absolute inset-16 rounded-full border border-cyan-300/25" />
           </div>
-          <div className={styles.satellite} />
+          <div className="relative z-10 flex flex-col items-center justify-center text-center text-white mt-24 pointer-events-none">
+            <div className="p-3 rounded-2xl bg-slate-950/90 border border-cyan-400/50 shadow-[0_0_30px_rgba(34,211,238,0.4)] animate-bounce" style={{ animationDuration: '3.5s' }}>
+              <QrCode size={48} className="text-cyan-300" />
+            </div>
+            <div className="mt-2 px-3 py-1 rounded-full bg-slate-950/85 border border-white/15 text-xs font-black max-w-[220px] truncate">{name}</div>
+          </div>
         </div>
-        <div className={styles.sceneLabel}><span /> CONNECTING PEOPLE. CREATING MOMENTS.</div>
+        <div className={styles.sceneLabel}><span /> 3D RADAR SCANNER · LIVE 0.1s</div>
       </div>
     );
   }

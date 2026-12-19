@@ -878,28 +878,26 @@ function SettingsContent() {
                         </span>
                       </div>
                       <div className="sm:col-span-6 flex justify-center">
-                        {card === 'cube3d' || card === 'prism3d' || card === 'metallic3d' || card === 'radar3d' ? (
-                          <div
-                            className="w-full h-40 rounded-2xl border p-4 flex flex-col justify-between relative overflow-hidden shadow-xl animate-pulse"
-                            style={{
-                              background:
-                                card === 'prism3d'
-                                  ? `linear-gradient(135deg, rgba(255,255,255,0.22), ${p.c1}66, ${p.c3}55)`
-                                  : card === 'metallic3d'
-                                  ? `linear-gradient(135deg, #1e293b, ${p.c1}aa, #0f172a)`
-                                  : card === 'radar3d'
-                                  ? `linear-gradient(135deg, rgba(6,182,212,0.35), #0f172a, ${p.c1}55)`
-                                  : `linear-gradient(135deg, ${p.c1}99, ${p.c2}77, #0f172a)`,
-                              borderColor: card === 'metallic3d' ? 'rgba(251,191,36,0.6)' : 'rgba(103,232,249,0.5)',
-                            }}
-                          >
-                            {themeInfo.home_hero_image && (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={themeInfo.home_hero_image} alt="" className="absolute inset-0 w-full h-full object-cover opacity-25" />
-                            )}
-                            <span className="relative text-[10px] font-mono font-bold text-cyan-200">{t.settings.theme.cardStyles[card]}</span>
-                            <span className="relative text-base font-black truncate">{name}</span>
-                            <span className="relative text-[11px] opacity-90">3D ANIMATED · LIVE TILT</span>
+                        {card === 'cube3d' ? (
+                          <div className="w-28 h-28 rounded-2xl border border-cyan-300/60 flex flex-col items-center justify-center text-center p-2 shadow-xl animate-[spin_8s_linear_infinite]" style={{ background: p.ctaGradient }}>
+                            <span className="text-[9px] font-mono font-bold">3D CUBE</span>
+                            <span className="text-xs font-black truncate max-w-full">{name}</span>
+                          </div>
+                        ) : card === 'prism3d' ? (
+                          <div className="w-32 h-32 rounded-full border-2 border-white/50 flex flex-col items-center justify-center text-center p-3 shadow-xl animate-pulse" style={{ background: `radial-gradient(circle at 30% 25%, rgba(255,255,255,0.3), ${p.c1}aa, #0f172a)` }}>
+                            <span className="text-[9px] font-mono font-bold text-cyan-200">3D ORB</span>
+                            <span className="text-xs font-black truncate max-w-full">{name}</span>
+                          </div>
+                        ) : card === 'metallic3d' ? (
+                          <div className="w-28 h-32 flex flex-col items-center justify-center text-center p-3 shadow-xl" style={{ clipPath: 'polygon(50% 0%, 96% 20%, 92% 74%, 50% 100%, 8% 74%, 4% 20%)', background: `linear-gradient(155deg, #fbbf24, ${p.c1}, #0f172a)` }}>
+                            <span className="text-[9px] font-mono font-bold text-amber-200">3D SHIELD</span>
+                            <span className="text-xs font-black truncate max-w-full">{name}</span>
+                          </div>
+                        ) : card === 'radar3d' ? (
+                          <div className="w-32 h-32 rounded-full border-2 border-cyan-400/70 flex flex-col items-center justify-center text-center relative overflow-hidden shadow-xl" style={{ background: `radial-gradient(circle, ${p.c1}44, #0f172a)` }}>
+                            <div className="absolute inset-0 rounded-full animate-[spin_4s_linear_infinite]" style={{ background: `conic-gradient(from 0deg, ${p.c3}66 0deg, transparent 80deg)` }} />
+                            <span className="relative text-[9px] font-mono font-bold text-cyan-200">3D RADAR</span>
+                            <span className="relative text-xs font-black truncate max-w-[90%]">{name}</span>
                           </div>
                         ) : card === 'poster' ? (
                           <div className="w-full h-40 rounded-2xl overflow-hidden border border-white/25 flex items-center justify-center text-center shadow-xl" style={{ background: p.ctaGradient }}>
