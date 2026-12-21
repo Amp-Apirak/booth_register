@@ -669,14 +669,16 @@ function RegisterPageContent() {
               setForm((prev) => ({
                 ...prev,
                 fullname: idData.fullname || prev.fullname,
-                profile_picture: idData.photo || prev.profile_picture,
+                profile_picture: baseFields.profile_picture.enabled
+                  ? idData.photo || prev.profile_picture
+                  : prev.profile_picture,
               }));
               setCustomValues((prev) => ({
                 ...prev,
-                ...(idData.id_card_no ? { id_card_no: idData.id_card_no } : {}),
-                ...(idData.birth_date ? { birth_date: idData.birth_date } : {}),
-                ...(idData.gender ? { gender: idData.gender } : {}),
-                ...(idData.id_card_address ? { id_card_address: idData.id_card_address } : {}),
+                ...(baseFields.id_card_no.enabled && idData.id_card_no ? { id_card_no: idData.id_card_no } : {}),
+                ...(baseFields.birth_date.enabled && idData.birth_date ? { birth_date: idData.birth_date } : {}),
+                ...(baseFields.gender.enabled && idData.gender ? { gender: idData.gender } : {}),
+                ...(baseFields.id_card_address.enabled && idData.id_card_address ? { id_card_address: idData.id_card_address } : {}),
               }));
             }}
           />
