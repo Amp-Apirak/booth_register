@@ -18,7 +18,17 @@ export interface Participant {
   organization_type_id?: number | null;
   organization_type_other?: string | null;
   custom_fields?: Record<string, string | string[]>;
+  award_rank?: 1 | 2 | 3 | null;
   checked_in_at?: string | null;
+}
+
+export interface PodiumWinner {
+  id: number;
+  name: string;
+  company: string;
+  position?: string;
+  profile_picture?: string;
+  award_rank: 1 | 2 | 3;
 }
 
 export type CustomFieldType = 'text' | 'textarea' | 'select' | 'checkbox' | 'radio' | 'image';
@@ -34,23 +44,57 @@ export interface CustomFieldDef {
   image?: string;
 }
 
-export type BaseFieldKey = 'profile_picture' | 'fullname' | 'company' | 'position' | 'organization_type' | 'email' | 'phone';
+export type BaseFieldKey =
+  | 'profile_picture'
+  | 'fullname'
+  | 'company'
+  | 'position'
+  | 'organization_type'
+  | 'email'
+  | 'phone'
+  | 'id_card_no'
+  | 'birth_date'
+  | 'gender'
+  | 'id_card_address';
 
 export interface BaseFieldConfig {
   enabled: boolean;
   required: boolean;
   label?: string;
+  order?: number;
 }
 
+export const BASE_FIELD_ORDER: BaseFieldKey[] = [
+  'profile_picture',
+  'fullname',
+  'company',
+  'position',
+  'organization_type',
+  'email',
+  'phone',
+  'id_card_no',
+  'birth_date',
+  'gender',
+  'id_card_address',
+];
+
 export const DEFAULT_BASE_FIELDS: Record<BaseFieldKey, BaseFieldConfig> = {
-  profile_picture: { enabled: true, required: false },
-  fullname: { enabled: true, required: true },
-  company: { enabled: true, required: true },
-  position: { enabled: true, required: false },
-  organization_type: { enabled: true, required: true },
-  email: { enabled: true, required: false },
-  phone: { enabled: true, required: true },
+  profile_picture: { enabled: true, required: false, order: 0 },
+  fullname: { enabled: true, required: true, order: 1 },
+  company: { enabled: true, required: true, order: 2 },
+  position: { enabled: true, required: false, order: 3 },
+  organization_type: { enabled: true, required: true, order: 4 },
+  email: { enabled: true, required: false, order: 5 },
+  phone: { enabled: true, required: true, order: 6 },
+  id_card_no: { enabled: false, required: false, order: 7 },
+  birth_date: { enabled: false, required: false, order: 8 },
+  gender: { enabled: false, required: false, order: 9 },
+  id_card_address: { enabled: false, required: false, order: 10 },
 };
+
+export function getOrderedBaseFieldKeys(baseFields: Record<BaseFieldKey, BaseFieldConfig>): BaseFieldKey[] {
+  return [...BASE_FIELD_ORDER].sort((a, b) => (baseFields[a]?.order ?? BASE_FIELD_ORDER.indexOf(a)) - (baseFields[b]?.order ?? BASE_FIELD_ORDER.indexOf(b)));
+}
 
 export function parseBaseFields(raw?: string): Record<BaseFieldKey, BaseFieldConfig> {
   const out: Record<BaseFieldKey, BaseFieldConfig> = {
@@ -61,6 +105,10 @@ export function parseBaseFields(raw?: string): Record<BaseFieldKey, BaseFieldCon
     organization_type: { ...DEFAULT_BASE_FIELDS.organization_type },
     email: { ...DEFAULT_BASE_FIELDS.email },
     phone: { ...DEFAULT_BASE_FIELDS.phone },
+    id_card_no: { ...DEFAULT_BASE_FIELDS.id_card_no },
+    birth_date: { ...DEFAULT_BASE_FIELDS.birth_date },
+    gender: { ...DEFAULT_BASE_FIELDS.gender },
+    id_card_address: { ...DEFAULT_BASE_FIELDS.id_card_address },
   };
   if (!raw) return out;
   try {
@@ -73,6 +121,7 @@ export function parseBaseFields(raw?: string): Record<BaseFieldKey, BaseFieldCon
           enabled: key === 'fullname' ? true : cfg.enabled !== false,
           required: key === 'fullname' ? true : Boolean(cfg.required),
           label: typeof cfg.label === 'string' ? cfg.label : undefined,
+          order: typeof cfg.order === 'number' ? cfg.order : DEFAULT_BASE_FIELDS[key].order,
         };
       }
     }
@@ -149,6 +198,9 @@ export interface SystemSettings {
   registration_layout: string;
   registration_base_fields: string;
   registration_custom_fields: string;
+  id_card_reader_enabled: string;
+  id_card_reader_url: string;
+  id_card_download_url: string;
 }
 
 export const DEFAULT_SETTINGS: SystemSettings = {
@@ -185,7 +237,10 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   footer_bg_image: '',
   registration_layout: 'classic',
   registration_base_fields: '{}',
-  registration_custom_fields: '[]'
+  registration_custom_fields: '[]',
+  id_card_reader_enabled: '1',
+  id_card_reader_url: 'http://localhost:40300/api/thaiid/read',
+  id_card_download_url: 'https://drive.google.com/file/d/1-xYbNN1GkoB0uh4f6rz-v_zH6p8lrFZh/view?usp=sharing',
 };
 
 // Formats event start/end into a readable date (or date range) for a locale ('th-TH' → Buddhist year)
@@ -781,6 +836,22 @@ export const api = {
     if (res.status === 401) await handleResponse(res);
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) throw new Error(data.message || 'ลบบัญชีไม่สำเร็จ');
+  },
+
+  async getPodium(eventId = 1): Promise<PodiumWinner[]> {
+    const res = await fetch(`${API_BASE}/api/v1/events/${eventId}/podium`);
+    const data = await handleResponse(res);
+    return (data.data || []) as PodiumWinner[];
+  },
+
+  async setAwardRank(participantId: number, awardRank: 1 | 2 | 3 | null): Promise<PodiumWinner[]> {
+    const res = await fetch(`${API_BASE}/api/v1/participants/${participantId}/award-rank`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ award_rank: awardRank }),
+    });
+    const data = await handleResponse(res);
+    return (data.data || []) as PodiumWinner[];
   },
 };
 

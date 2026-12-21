@@ -716,3 +716,12 @@ code, pre, .font-mono {
     flex-wrap: nowrap !important;
   }
 }
+
+/* Hide scrollbars cleanly while preserving wheel/touch scrolling inside modals */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

@@ -50,6 +50,7 @@ const PROTECTED = [
   ['post', '/api/v1/participants', false],
   ['get', '/api/v1/participants/SER000', false],
   ['put', '/api/v1/participants/999999', false],
+  ['put', '/api/v1/participants/999999/award-rank', false],
   ['post', '/api/v1/checkin', false],
   ['post', '/api/v1/events/1/lucky-draw/spin', false],
   ['get', '/api/v1/events/1/lucky-draw/eligible', false],

@@ -5,31 +5,33 @@ import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import useWebSocket from '@/lib/useWebSocket';
 import { acquireSocket, releaseSocket } from '@/lib/socket';
-import api, { AgendaItem, LuckyWinnerData } from '@/lib/api';
+import api, { AgendaItem, LuckyWinnerData, PodiumWinner } from '@/lib/api';
 import LuckyWinnerReveal from '@/components/LuckyWinnerReveal';
+import AwardsPodiumScreen from '@/components/AwardsPodiumScreen';
 import { getAgendaForDate, getAgendaStatus } from '@/lib/agenda';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useT } from '@/contexts/PreferencesContext';
 import confetti from 'canvas-confetti';
-import { 
-  Tv, 
-  Sparkles, 
-  Users, 
-  UserCheck, 
-  Clock, 
-  Calendar, 
-  Trophy, 
-  Zap, 
-  Radio, 
-  ShieldCheck, 
+import {
+  Tv,
+  Sparkles,
+  Users,
+  UserCheck,
+  Clock,
+  Calendar,
+  Trophy,
+  Zap,
+  Radio,
+  ShieldCheck,
   Building,
   CheckCircle2,
   Crown,
-  Minimize2
+  Minimize2,
+  Award
 } from 'lucide-react';
 
-type ScreenType = 'welcome' | 'overview' | 'agenda' | 'lucky';
-const SCREENS: ScreenType[] = ['welcome', 'overview', 'agenda', 'lucky'];
+type ScreenType = 'welcome' | 'overview' | 'agenda' | 'lucky' | 'podium';
+const SCREENS: ScreenType[] = ['welcome', 'overview', 'agenda', 'lucky', 'podium'];
 
 // Safari (older iPad) only has the prefixed Fullscreen API
 type WebkitDocument = Document & { webkitFullscreenEnabled?: boolean; webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
@@ -64,6 +66,7 @@ function SignageDisplay() {
   const [welcomeQueue, setWelcomeQueue] = useState<{ fullname: string; company: string; position?: string; profile_picture?: string; attendee_type?: string }[]>([]);
   const [lastKnownWinner, setLastKnownWinner] = useState<LuckyWinnerData | null>(null);
   const [rollingPrize, setRollingPrize] = useState<string | null>(null);
+  const [podiumWinners, setPodiumWinners] = useState<PodiumWinner[]>([]);
   const rollingTimerRef = useRef<number | null>(null);
   const shownWinner = latestWinner ?? lastKnownWinner;
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -128,7 +131,7 @@ function SignageDisplay() {
 
   const exitFullscreen = () => {
     const doc = document as WebkitDocument;
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
     else if (doc.webkitFullscreenElement) doc.webkitExitFullscreen?.();
     setPseudoFullscreen(false);
   };
@@ -177,6 +180,14 @@ function SignageDisplay() {
       setWelcomeQueue([]);
       setCurrentIdx(0);
       setLastKnownWinner(null);
+      setPodiumWinners([]);
+    };
+    const onPodiumUpdate = (payload: { winners?: PodiumWinner[]; assignedRank?: number | null }) => {
+      setPodiumWinners(payload.winners || []);
+      if (payload.assignedRank && screenRef.current === 'podium') {
+        const fire = confettiFireRef.current ?? confetti;
+        fire({ particleCount: 140, spread: 100, origin: { y: 0.6 }, colors: ['#F59E0B', '#FCD34D', '#22D3EE', '#A855F7'], zIndex: 100 });
+      }
     };
     const onWinnerAnnounced = (raw: { prize_name?: string }) => {
       if (rollingTimerRef.current !== null) window.clearTimeout(rollingTimerRef.current);
@@ -231,9 +242,11 @@ function SignageDisplay() {
         });
       }
     };
+    api.getPodium(1).then(setPodiumWinners).catch(() => { });
     socket.on('data:reset', onReset);
     socket.on('welcome:new_checkin', onCheckin);
     socket.on('luckydraw:winner_announced', onWinnerAnnounced);
+    socket.on('podium:update', onPodiumUpdate);
     return () => {
       if (rollingTimerRef.current !== null) {
         window.clearTimeout(rollingTimerRef.current);
@@ -242,6 +255,7 @@ function SignageDisplay() {
       socket.off('data:reset', onReset);
       socket.off('welcome:new_checkin', onCheckin);
       socket.off('luckydraw:winner_announced', onWinnerAnnounced);
+      socket.off('podium:update', onPodiumUpdate);
       releaseSocket();
     };
   }, []);
@@ -265,8 +279,8 @@ function SignageDisplay() {
   const nextAgendaId = nextAgenda?.id;
   const agendaFocusKey = activeAgenda?.id ?? activeAgenda?.start_at ?? nextAgenda?.id ?? nextAgenda?.start_at;
   const pastAgendaCount = todayAgenda.filter(item => getAgendaStatus(item, now) === 'past').length;
-  const showUpRate = stats.registered > 0 
-    ? Math.round((stats.checked_in / stats.registered) * 100) 
+  const showUpRate = stats.registered > 0
+    ? Math.round((stats.checked_in / stats.registered) * 100)
     : 0;
 
   useEffect(() => {
@@ -302,13 +316,12 @@ function SignageDisplay() {
 
   return (
     // Phones/tablets: the screen grows with its content (page scrolls). Large displays: exactly one screen high.
-    <div ref={containerRef} data-signage-covering={pseudoFullscreen ? 'true' : undefined} className={`w-full flex flex-col justify-between ${
-      pseudoFullscreen
-        ? 'fixed inset-0 z-[70] h-[100dvh] overflow-y-auto bg-surface-2 p-3 sm:p-6'
-        : isFullscreen
-          ? 'relative h-screen overflow-y-auto bg-surface-2 p-4 sm:p-8'
-          : 'relative min-h-[100dvh] lg:h-screen lg:min-h-[720px] p-3 sm:p-6'
-    }`}>
+    <div ref={containerRef} data-signage-covering={pseudoFullscreen ? 'true' : undefined} className={`w-full flex flex-col justify-between ${pseudoFullscreen
+      ? `fixed inset-0 z-[70] h-[100dvh] overflow-y-auto ${screen === 'podium' ? 'bg-[#060913] p-0' : 'bg-surface-2 p-3 sm:p-6'}`
+      : isFullscreen
+        ? `relative h-screen overflow-y-auto ${screen === 'podium' ? 'bg-[#060913] p-0' : 'bg-surface-2 p-4 sm:p-8'}`
+        : 'relative min-h-[100dvh] lg:h-screen lg:min-h-[720px] p-3 sm:p-6'
+      }`}>
 
       {/* Confetti canvas (child of container so it renders in fullscreen too) */}
       <canvas
@@ -339,65 +352,64 @@ function SignageDisplay() {
       {/* ── Screen Controller Bar ── */}
       {!fullscreenMode && (
         <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-5 glass-panel rounded-2xl p-3 sm:px-4 sm:py-3.5 lg:px-5 lg:py-4 border border-white/10 mb-4 sm:mb-8 shadow-2xl z-30">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 lg:w-11 lg:h-11 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-cyan-400 shadow-[0_0_18px_rgba(34,211,238,.12)]">
-            <Tv className="w-5 h-5 lg:w-5.5 lg:h-5.5" />
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 lg:w-11 lg:h-11 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-cyan-400 shadow-[0_0_18px_rgba(34,211,238,.12)]">
+              <Tv className="w-5 h-5 lg:w-5.5 lg:h-5.5" />
+            </div>
+            <div>
+              <h2 className="text-sm lg:text-base font-extrabold text-white tracking-wide leading-tight">{t.signage.controls.title}</h2>
+              <p className="hidden sm:block text-xs lg:text-sm text-slate-400 mt-0.5">{t.signage.controls.subtitle}</p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-sm lg:text-base font-extrabold text-white tracking-wide leading-tight">{t.signage.controls.title}</h2>
-            <p className="hidden sm:block text-xs lg:text-sm text-slate-400 mt-0.5">{t.signage.controls.subtitle}</p>
-          </div>
-        </div>
 
-        {/* Screen Selector Pills — 2×2 on phones, one row from lg */}
-        <div className="order-last lg:order-none w-full lg:w-auto grid grid-cols-2 sm:grid-cols-4 lg:flex lg:items-center gap-1.5 bg-black/40 p-1.5 rounded-xl border border-white/5">
-          {([
-            { id: 'welcome', icon: Sparkles },
-            { id: 'overview', icon: Users },
-            { id: 'agenda', icon: Calendar },
-            { id: 'lucky', icon: Trophy },
-          ] as const).map((s) => {
-            const Icon = s.icon;
-            const isActive = screen === s.id;
-            return (
-              <button
-                key={s.id}
-                onClick={() => setScreen(s.id)}
-                aria-pressed={isActive}
-                className={`flex items-center justify-center gap-2 px-3 lg:px-4 py-2 lg:py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-all ${
-                  isActive
+          {/* Screen Selector Pills — 2 columns on phones, one row from lg */}
+          <div className="order-last lg:order-none w-full lg:w-auto grid grid-cols-2 sm:grid-cols-5 lg:flex lg:items-center gap-1.5 bg-black/40 p-1.5 rounded-xl border border-white/5">
+            {([
+              { id: 'welcome', icon: Sparkles },
+              { id: 'overview', icon: Users },
+              { id: 'agenda', icon: Calendar },
+              { id: 'lucky', icon: Trophy },
+              { id: 'podium', icon: Award },
+            ] as const).map((s) => {
+              const Icon = s.icon;
+              const isActive = screen === s.id;
+              return (
+                <button
+                  key={s.id}
+                  onClick={() => setScreen(s.id)}
+                  aria-pressed={isActive}
+                  className={`flex items-center justify-center gap-2 px-3 lg:px-4 py-2 lg:py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-all ${isActive
                     ? 'bg-gradient-to-r from-indigo-600 to-cyan-600 text-on-accent shadow-lg shadow-indigo-500/20'
                     : 'text-slate-400 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{t.signage.controls.tabs[s.id]}</span>
-              </button>
-            );
-          })}
-        </div>
+                    }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{t.signage.controls.tabs[s.id]}</span>
+                </button>
+              );
+            })}
+          </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          {/* Fullscreen Toggle */}
-          <button
-            onClick={enterFullscreen}
-            className="flex items-center gap-2 px-3 lg:px-4 py-2 lg:py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-semibold text-slate-300 whitespace-nowrap transition-all"
-            title={t.signage.controls.fullscreenHint}
-          >
-            <Tv className="w-4 h-4" />
-            <span>{t.signage.controls.fullscreen}</span>
-          </button>
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Fullscreen Toggle */}
+            <button
+              onClick={enterFullscreen}
+              className="flex items-center gap-2 px-3 lg:px-4 py-2 lg:py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-semibold text-slate-300 whitespace-nowrap transition-all"
+              title={t.signage.controls.fullscreenHint}
+            >
+              <Tv className="w-4 h-4" />
+              <span>{t.signage.controls.fullscreen}</span>
+            </button>
 
-          {/* Live Broadcast Badge */}
-          <div data-live-status={connected ? 'connected' : 'offline'} title={connected ? t.signage.controls.live : t.signage.controls.offline} className={`flex items-center gap-2 px-3 sm:px-4 py-2 lg:py-2.5 rounded-full text-sm font-mono font-bold border whitespace-nowrap ${
-          connected 
-            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' 
-            : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-        }`}>
-          <span className={`w-2.5 h-2.5 rounded-full ${connected ? 'bg-emerald-400 animate-ping' : 'bg-rose-400'}`} />
-          <span className="hidden sm:inline">{connected ? t.signage.controls.live : t.signage.controls.offline}</span>
-        </div>
-        </div>
+            {/* Live Broadcast Badge */}
+            <div data-live-status={connected ? 'connected' : 'offline'} title={connected ? t.signage.controls.live : t.signage.controls.offline} className={`flex items-center gap-2 px-3 sm:px-4 py-2 lg:py-2.5 rounded-full text-sm font-mono font-bold border whitespace-nowrap ${connected
+              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+              : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+              }`}>
+              <span className={`w-2.5 h-2.5 rounded-full ${connected ? 'bg-emerald-400 animate-ping' : 'bg-rose-400'}`} />
+              <span className="hidden sm:inline">{connected ? t.signage.controls.live : t.signage.controls.offline}</span>
+            </div>
+          </div>
         </div>
       )}
 
@@ -589,60 +601,60 @@ function SignageDisplay() {
               <p className="text-slate-400 mt-2">{t.signage.agenda.emptyHint}</p>
             </div>
           ) : (
-          <div ref={agendaScrollRef} className="relative z-10 grid grid-cols-1 xl:grid-cols-2 gap-4 w-full content-start overflow-y-auto pr-1 pb-1 scroll-smooth">
-            {todayAgenda.map((item, idx) => {
-              const start = new Date(item.start_at);
-              const end = new Date(item.end_at);
-              const status = getAgendaStatus(item, now);
-              const isActive = status === 'active';
-              const isPast = status === 'past';
-              const isNext = !isActive && !isPast && item.id === nextAgendaId;
-              const isFocus = (item.id ?? item.start_at) === agendaFocusKey;
-              const progress = isActive ? Math.min(100, Math.max(0, ((now.getTime() - start.getTime()) / (end.getTime() - start.getTime())) * 100)) : 0;
-              return (
-              <div 
-                key={item.id ?? idx}
-                ref={isFocus ? agendaFocusRef : undefined}
-                style={{ '--agenda-delay': `${Math.min(idx, 8) * 0.07}s` } as CSSProperties}
-                className={`agenda-card ${isActive ? 'agenda-card-active' : ''} relative rounded-2xl border transition-[transform,border-color,background-color,box-shadow] duration-500 overflow-hidden flex ${isActive ? `${isFullscreen ? 'min-h-52' : 'min-h-44'} xl:col-span-2 z-10` : isFullscreen ? 'min-h-40' : 'min-h-32'} ${
-                  isActive
-                    ? 'bg-gradient-to-r from-indigo-600/50 via-purple-600/35 to-cyan-500/25 border-cyan-300 shadow-[0_0_45px_rgba(34,211,238,0.3)] z-10'
-                    : isPast
-                      ? 'bg-white/[0.025] border-white/5 opacity-55'
-                      : isNext
-                        ? 'bg-indigo-950/25 border-indigo-400/30 shadow-[0_12px_35px_rgba(99,102,241,.1)]'
-                      : item.is_highlight
-                        ? 'bg-purple-950/30 border-purple-500/40'
-                        : 'bg-white/[0.045] border-white/10'
-                }`}
-              >
-                {isActive && <><div className="absolute -right-16 -top-20 w-64 h-64 rounded-full bg-cyan-300/10 blur-3xl" /><div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-emerald-300 via-cyan-300 to-indigo-400 animate-pulse" /></>}
-                {item.speaker_image && <div className={`${isActive ? 'w-24 sm:w-52' : 'w-20 sm:w-36'} shrink-0 bg-slate-900`}>
-                  {/* Data URLs come from staff uploads and cannot use the Next image optimizer. */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={item.speaker_image} alt={item.speaker || item.title} className="w-full h-full object-cover" />
-                </div>}
-                <div className={`${isFullscreen ? 'px-5 py-5 sm:px-7 sm:py-6 lg:px-8 lg:py-7' : 'p-4 sm:p-5'} flex-1 min-w-0 flex flex-col justify-center`}>
-                  <div className={`flex flex-wrap items-center justify-between gap-2 ${isFullscreen ? 'mb-3' : 'mb-2'}`}>
-                    <span className={`${isFullscreen ? 'text-xl' : 'text-base'} font-mono font-bold ${isActive ? 'text-cyan-200' : 'text-cyan-400'}`}>
-                      {start.toLocaleTimeString(t.common.locale, { hour: '2-digit', minute: '2-digit' })} – {end.toLocaleTimeString(t.common.locale, { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                    {isActive ? <span className="px-3 py-1 rounded-full bg-emerald-400 text-emerald-950 font-extrabold text-xs tracking-wider flex items-center gap-2"><span className="agenda-live-dot w-1.5 h-1.5 rounded-full bg-emerald-950" />{t.signage.agenda.nowOn}</span> : isNext ? <span className="px-3 py-1 rounded-full bg-indigo-500/15 text-indigo-200 border border-indigo-400/25 font-bold text-xs">{t.signage.agenda.upNext}</span> : item.is_highlight ? <span className="px-3 py-1 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/30 font-bold text-xs">HIGHLIGHT</span> : null}
+            <div ref={agendaScrollRef} className="relative z-10 grid grid-cols-1 xl:grid-cols-2 gap-4 w-full content-start overflow-y-auto pr-1 pb-1 scroll-smooth">
+              {todayAgenda.map((item, idx) => {
+                const start = new Date(item.start_at);
+                const end = new Date(item.end_at);
+                const status = getAgendaStatus(item, now);
+                const isActive = status === 'active';
+                const isPast = status === 'past';
+                const isNext = !isActive && !isPast && item.id === nextAgendaId;
+                const isFocus = (item.id ?? item.start_at) === agendaFocusKey;
+                const progress = isActive ? Math.min(100, Math.max(0, ((now.getTime() - start.getTime()) / (end.getTime() - start.getTime())) * 100)) : 0;
+                return (
+                  <div
+                    key={item.id ?? idx}
+                    ref={isFocus ? agendaFocusRef : undefined}
+                    style={{ '--agenda-delay': `${Math.min(idx, 8) * 0.07}s` } as CSSProperties}
+                    className={`agenda-card ${isActive ? 'agenda-card-active' : ''} relative rounded-2xl border transition-[transform,border-color,background-color,box-shadow] duration-500 overflow-hidden flex ${isActive ? `${isFullscreen ? 'min-h-52' : 'min-h-44'} xl:col-span-2 z-10` : isFullscreen ? 'min-h-40' : 'min-h-32'} ${isActive
+                      ? 'bg-gradient-to-r from-indigo-600/50 via-purple-600/35 to-cyan-500/25 border-cyan-300 shadow-[0_0_45px_rgba(34,211,238,0.3)] z-10'
+                      : isPast
+                        ? 'bg-white/[0.025] border-white/5 opacity-55'
+                        : isNext
+                          ? 'bg-indigo-950/25 border-indigo-400/30 shadow-[0_12px_35px_rgba(99,102,241,.1)]'
+                          : item.is_highlight
+                            ? 'bg-purple-950/30 border-purple-500/40'
+                            : 'bg-white/[0.045] border-white/10'
+                      }`}
+                  >
+                    {isActive && <><div className="absolute -right-16 -top-20 w-64 h-64 rounded-full bg-cyan-300/10 blur-3xl" /><div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-emerald-300 via-cyan-300 to-indigo-400 animate-pulse" /></>}
+                    {item.speaker_image && <div className={`${isActive ? 'w-24 sm:w-52' : 'w-20 sm:w-36'} shrink-0 bg-slate-900`}>
+                      {/* Data URLs come from staff uploads and cannot use the Next image optimizer. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={item.speaker_image} alt={item.speaker || item.title} className="w-full h-full object-cover" />
+                    </div>}
+                    <div className={`${isFullscreen ? 'px-5 py-5 sm:px-7 sm:py-6 lg:px-8 lg:py-7' : 'p-4 sm:p-5'} flex-1 min-w-0 flex flex-col justify-center`}>
+                      <div className={`flex flex-wrap items-center justify-between gap-2 ${isFullscreen ? 'mb-3' : 'mb-2'}`}>
+                        <span className={`${isFullscreen ? 'text-xl' : 'text-base'} font-mono font-bold ${isActive ? 'text-cyan-200' : 'text-cyan-400'}`}>
+                          {start.toLocaleTimeString(t.common.locale, { hour: '2-digit', minute: '2-digit' })} – {end.toLocaleTimeString(t.common.locale, { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        {isActive ? <span className="px-3 py-1 rounded-full bg-emerald-400 text-emerald-950 font-extrabold text-xs tracking-wider flex items-center gap-2"><span className="agenda-live-dot w-1.5 h-1.5 rounded-full bg-emerald-950" />{t.signage.agenda.nowOn}</span> : isNext ? <span className="px-3 py-1 rounded-full bg-indigo-500/15 text-indigo-200 border border-indigo-400/25 font-bold text-xs">{t.signage.agenda.upNext}</span> : item.is_highlight ? <span className="px-3 py-1 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/30 font-bold text-xs">HIGHLIGHT</span> : null}
+                      </div>
+                      <h4 className={`${isFullscreen ? 'text-2xl lg:text-[1.7rem] leading-snug' : 'text-lg lg:text-2xl leading-tight'} font-extrabold text-white`}>{item.title}</h4>
+                      {item.description && <p className={`${isFullscreen ? 'text-base lg:text-lg' : 'text-sm lg:text-base'} text-slate-200/90 mt-2 leading-relaxed line-clamp-2`}>{item.description}</p>}
+                      <div className={`${isFullscreen ? 'text-base lg:text-lg mt-3' : 'text-sm mt-2'} text-slate-300 flex flex-wrap gap-x-5 gap-y-1.5`}>
+                        {item.speaker && <span>{item.speaker}</span>}
+                        {item.location && <span className="text-indigo-300">{item.location}</span>}
+                      </div>
+                      {isActive && <div className="mt-4"><div className="flex items-center justify-between text-[10px] font-mono text-cyan-100/70 mb-1.5"><span>SESSION PROGRESS</span><span>{Math.round(progress)}%</span></div><div className="h-1.5 rounded-full bg-black/25 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-indigo-300 via-cyan-300 to-emerald-300 shadow-[0_0_12px_rgba(103,232,249,.8)] transition-[width] duration-1000" style={{ width: `${progress}%` }} /></div></div>}
+                      {isActive && pastAgendaCount > 0 && <div className="mt-2 text-[10px] text-slate-300/55 font-mono">{t.signage.agenda.morePast(pastAgendaCount)}</div>}
+                    </div>
                   </div>
-                  <h4 className={`${isFullscreen ? 'text-2xl lg:text-[1.7rem] leading-snug' : 'text-lg lg:text-2xl leading-tight'} font-extrabold text-white`}>{item.title}</h4>
-                  {item.description && <p className={`${isFullscreen ? 'text-base lg:text-lg' : 'text-sm lg:text-base'} text-slate-200/90 mt-2 leading-relaxed line-clamp-2`}>{item.description}</p>}
-                  <div className={`${isFullscreen ? 'text-base lg:text-lg mt-3' : 'text-sm mt-2'} text-slate-300 flex flex-wrap gap-x-5 gap-y-1.5`}>
-                    {item.speaker && <span>{item.speaker}</span>}
-                    {item.location && <span className="text-indigo-300">{item.location}</span>}
-                  </div>
-                  {isActive && <div className="mt-4"><div className="flex items-center justify-between text-[10px] font-mono text-cyan-100/70 mb-1.5"><span>SESSION PROGRESS</span><span>{Math.round(progress)}%</span></div><div className="h-1.5 rounded-full bg-black/25 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-indigo-300 via-cyan-300 to-emerald-300 shadow-[0_0_12px_rgba(103,232,249,.8)] transition-[width] duration-1000" style={{ width: `${progress}%` }} /></div></div>}
-                  {isActive && pastAgendaCount > 0 && <div className="mt-2 text-[10px] text-slate-300/55 font-mono">{t.signage.agenda.morePast(pastAgendaCount)}</div>}
-                </div>
-              </div>
-            )})}
-            {/* room to scroll the current session to the top on large displays (phones scroll the page instead) */}
-            {agendaFocusKey && pastAgendaCount > 0 && <div aria-hidden="true" className="hidden lg:block xl:col-span-2 h-[45vh] min-h-64 pointer-events-none" />}
-          </div>
+                )
+              })}
+              {/* room to scroll the current session to the top on large displays (phones scroll the page instead) */}
+              {agendaFocusKey && pastAgendaCount > 0 && <div aria-hidden="true" className="hidden lg:block xl:col-span-2 h-[45vh] min-h-64 pointer-events-none" />}
+            </div>
           )}
         </div>
       )}
@@ -684,41 +696,50 @@ function SignageDisplay() {
           ) : shownWinner ? (
             <LuckyWinnerReveal key={`${shownWinner.name}-${shownWinner.prize_name}-${shownWinner.drawn_at ?? ''}`} winner={shownWinner} isFullscreen={isFullscreen} />
           ) : (
-          <div className="relative z-10 flex flex-col items-center">
-            <div className={`lucky-ready inline-flex items-center gap-2 rounded-full bg-amber-400/10 border border-amber-300/25 text-amber-200 font-mono font-bold uppercase ${isFullscreen ? 'px-6 py-2.5 text-base mb-9' : 'px-4 py-2 text-xs mb-7'}`}>
-              <Sparkles className="w-4 h-4" /> Get Ready · Grand Prize
-            </div>
+            <div className="relative z-10 flex flex-col items-center">
+              <div className={`lucky-ready inline-flex items-center gap-2 rounded-full bg-amber-400/10 border border-amber-300/25 text-amber-200 font-mono font-bold uppercase ${isFullscreen ? 'px-6 py-2.5 text-base mb-9' : 'px-4 py-2 text-xs mb-7'}`}>
+                <Sparkles className="w-4 h-4" /> Get Ready · Grand Prize
+              </div>
 
-            {/* Trophy size is capped by viewport height so it fits on any display */}
-            <div className={`relative flex items-center justify-center ${isFullscreen ? 'w-[min(26rem,38vh)] h-[min(26rem,38vh)] mb-5' : 'w-[min(18rem,30vh)] h-[min(18rem,30vh)] mb-5'}`}>
-              <div className="lucky-ring absolute inset-0 rounded-full border border-dashed border-purple-300/35" />
-              <div className="lucky-ring-reverse absolute inset-[8%] rounded-full border-2 border-dotted border-cyan-300/30" />
-              <div className="absolute inset-[15%] rounded-full bg-gradient-to-br from-purple-500/30 via-fuchsia-500/15 to-amber-400/15 border border-white/10 shadow-[0_0_75px_rgba(168,85,247,.42)]" />
-              <div className="lucky-trophy relative w-[78%] h-[78%] flex items-center justify-center">
-                <span className="absolute inset-[12%] rounded-full bg-amber-300/20 blur-3xl -z-10" />
-                <Image
-                  src="/lucky-draw-trophy.png"
-                  alt={t.signage.lucky.trophyAlt}
-                  fill
-                  priority
-                  sizes={isFullscreen ? '416px' : '(min-width: 640px) 288px, 256px'}
-                  className="object-contain drop-shadow-[0_22px_35px_rgba(0,0,0,.55)]"
-                />
+              {/* Trophy size is capped by viewport height so it fits on any display */}
+              <div className={`relative flex items-center justify-center ${isFullscreen ? 'w-[min(26rem,38vh)] h-[min(26rem,38vh)] mb-5' : 'w-[min(18rem,30vh)] h-[min(18rem,30vh)] mb-5'}`}>
+                <div className="lucky-ring absolute inset-0 rounded-full border border-dashed border-purple-300/35" />
+                <div className="lucky-ring-reverse absolute inset-[8%] rounded-full border-2 border-dotted border-cyan-300/30" />
+                <div className="absolute inset-[15%] rounded-full bg-gradient-to-br from-purple-500/30 via-fuchsia-500/15 to-amber-400/15 border border-white/10 shadow-[0_0_75px_rgba(168,85,247,.42)]" />
+                <div className="lucky-trophy relative w-[78%] h-[78%] flex items-center justify-center">
+                  <span className="absolute inset-[12%] rounded-full bg-amber-300/20 blur-3xl -z-10" />
+                  <Image
+                    src="/lucky-draw-trophy.png"
+                    alt={t.signage.lucky.trophyAlt}
+                    fill
+                    priority
+                    sizes={isFullscreen ? '416px' : '(min-width: 640px) 288px, 256px'}
+                    className="object-contain drop-shadow-[0_22px_35px_rgba(0,0,0,.55)]"
+                  />
+                </div>
+              </div>
+
+              <h1 className={`lucky-title font-black tracking-[-0.04em] leading-none ${isFullscreen ? 'text-5xl sm:text-7xl lg:text-9xl' : 'text-4xl sm:text-7xl lg:text-8xl'}`}>LUCKY DRAW</h1>
+              <div className={`${isFullscreen ? 'text-3xl lg:text-4xl mt-4' : 'text-xl lg:text-2xl mt-3'} font-bold text-purple-200 tracking-[0.3em] uppercase`}>Stage</div>
+              <p className={`${isFullscreen ? 'text-lg sm:text-2xl max-w-3xl mt-6 sm:mt-8 mb-8 sm:mb-10' : 'text-base sm:text-lg lg:text-xl max-w-2xl mt-5 sm:mt-6 mb-6 sm:mb-8'} text-slate-300 font-light leading-relaxed`}>
+                {t.signage.lucky.getReady}<br className="hidden sm:block" /> {t.signage.lucky.goodLuck}
+              </p>
+
+              <div className={`relative overflow-hidden rounded-2xl bg-white/[0.05] border border-white/10 font-mono text-slate-300 shadow-xl ${isFullscreen ? 'px-9 py-4 text-base' : 'px-6 py-3 text-xs lg:text-sm'}`}>
+                <span className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-purple-400 via-amber-300 to-cyan-300 animate-pulse" />
+                {t.signage.lucky.spinHint}
               </div>
             </div>
-
-            <h1 className={`lucky-title font-black tracking-[-0.04em] leading-none ${isFullscreen ? 'text-5xl sm:text-7xl lg:text-9xl' : 'text-4xl sm:text-7xl lg:text-8xl'}`}>LUCKY DRAW</h1>
-            <div className={`${isFullscreen ? 'text-3xl lg:text-4xl mt-4' : 'text-xl lg:text-2xl mt-3'} font-bold text-purple-200 tracking-[0.3em] uppercase`}>Stage</div>
-            <p className={`${isFullscreen ? 'text-lg sm:text-2xl max-w-3xl mt-6 sm:mt-8 mb-8 sm:mb-10' : 'text-base sm:text-lg lg:text-xl max-w-2xl mt-5 sm:mt-6 mb-6 sm:mb-8'} text-slate-300 font-light leading-relaxed`}>
-              {t.signage.lucky.getReady}<br className="hidden sm:block" /> {t.signage.lucky.goodLuck}
-            </p>
-
-            <div className={`relative overflow-hidden rounded-2xl bg-white/[0.05] border border-white/10 font-mono text-slate-300 shadow-xl ${isFullscreen ? 'px-9 py-4 text-base' : 'px-6 py-3 text-xs lg:text-sm'}`}>
-              <span className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-purple-400 via-amber-300 to-cyan-300 animate-pulse" />
-              {t.signage.lucky.spinHint}
-            </div>
-          </div>
           )}
+        </div>
+      )}
+
+      {/* ─────────────────────────────────────────────────────────── */}
+      {/* SCREEN 5: AWARDS PODIUM (1ST, 2ND, 3RD)                     */}
+      {/* ─────────────────────────────────────────────────────────── */}
+      {screen === 'podium' && (
+        <div className={`flex-1 flex flex-col justify-between overflow-hidden ${fullscreenMode ? 'rounded-none border-0 bg-[#060913]' : 'rounded-[2rem] glass-panel-glow border border-amber-400/25 shadow-2xl'}`}>
+          <AwardsPodiumScreen winners={podiumWinners} eventName={settings.event_name} settings={settings} />
         </div>
       )}
     </div>

@@ -78,4 +78,10 @@ export const dashboard: typeof Th = {
     button: 'Columns',
     title: 'Visible table columns',
   },
+  podium: {
+    title: 'Podium rank (updates LED live)',
+    rank1: '1st',
+    rank2: '2nd',
+    rank3: '3rd',
+  },
 };

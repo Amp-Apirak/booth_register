@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Swal from 'sweetalert2';
 import { ArrowDown, ArrowUp, FileImage, ImagePlus, LayoutGrid, Pencil, Plus, Save, SlidersHorizontal, Sparkles, Trash2 } from 'lucide-react';
 import Cropper from 'react-easy-crop';
-import api, { parseBaseFields, parseCustomFields, type BaseFieldConfig, type BaseFieldKey, type CustomFieldDef, type CustomFieldType, type ResetResult } from '@/lib/api';
+import api, { getOrderedBaseFieldKeys, parseBaseFields, parseCustomFields, type BaseFieldConfig, type BaseFieldKey, type CustomFieldDef, type CustomFieldType, type ResetResult } from '@/lib/api';
 import { useSettings } from '@/contexts/SettingsContext';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import getCroppedImg from '@/lib/cropImage';
@@ -16,7 +16,6 @@ import type { RegistrationLayout } from '@/lib/eventTheme';
 type CropTarget = 'hero' | 'brochure';
 type SubTab = 'design' | 'base' | 'custom';
 const LAYOUTS: RegistrationLayout[] = ['classic', 'split', 'cover', 'wizard'];
-const BASE_FIELD_KEYS: BaseFieldKey[] = ['profile_picture', 'fullname', 'company', 'position', 'organization_type', 'email', 'phone'];
 const FIELD_TYPES: CustomFieldType[] = ['text', 'textarea', 'select', 'checkbox', 'radio', 'image'];
 const HAS_OPTIONS = (t: CustomFieldType) => t === 'select' || t === 'checkbox' || t === 'radio';
 
@@ -32,6 +31,11 @@ export default function RegistrationPageManager() {
   const [layout, setLayout] = useState<RegistrationLayout>((settings.registration_layout as RegistrationLayout) || 'classic');
   const [baseFields, setBaseFields] = useState<Record<BaseFieldKey, BaseFieldConfig>>(() => parseBaseFields(settings.registration_base_fields));
   const [customFields, setCustomFields] = useState<CustomFieldDef[]>(() => parseCustomFields(settings.registration_custom_fields));
+  const [idCardEnabled, setIdCardEnabled] = useState(settings.id_card_reader_enabled !== '0');
+  const [idCardUrl, setIdCardUrl] = useState(settings.id_card_reader_url || 'http://localhost:40300/api/thaiid/read');
+  const [idCardDownloadUrl, setIdCardDownloadUrl] = useState(
+    settings.id_card_download_url || 'https://drive.google.com/file/d/1-xYbNN1GkoB0uh4f6rz-v_zH6p8lrFZh/view?usp=sharing'
+  );
 
   // Draft state for adding/editing a custom field
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -68,6 +72,23 @@ export default function RegistrationPageManager() {
     if (file.size > 3 * 1024 * 1024) { Swal.fire(t.registrationPage.alerts.fileTooLargeTitle, t.registrationPage.alerts.fileTooLargeText, 'warning'); return; }
     const compressed = await compressImageFile(file, { maxDim: 900, quality: 0.8 });
     setDraftImage(compressed);
+  };
+
+  const orderedBaseKeys = getOrderedBaseFieldKeys(baseFields);
+
+  const moveBaseField = (key: BaseFieldKey, dir: -1 | 1) => {
+    const idx = orderedBaseKeys.indexOf(key);
+    const swapIdx = idx + dir;
+    if (idx < 0 || swapIdx < 0 || swapIdx >= orderedBaseKeys.length) return;
+    const nextOrder = [...orderedBaseKeys];
+    [nextOrder[idx], nextOrder[swapIdx]] = [nextOrder[swapIdx], nextOrder[idx]];
+    setBaseFields((prev) => {
+      const updated = { ...prev };
+      nextOrder.forEach((k, i) => {
+        updated[k] = { ...updated[k], order: i };
+      });
+      return updated;
+    });
   };
 
   const resetDraft = () => {
@@ -139,6 +160,9 @@ export default function RegistrationPageManager() {
       registration_layout: layout,
       registration_base_fields: JSON.stringify(baseFields),
       registration_custom_fields: JSON.stringify(customFields),
+      id_card_reader_enabled: idCardEnabled ? '1' : '0',
+      id_card_reader_url: idCardUrl.trim(),
+      id_card_download_url: idCardDownloadUrl.trim(),
     };
     try { await api.updateSettings(payload); updateSettingsContext(payload); await Swal.fire({ icon: 'success', title: t.registrationPage.alerts.savedTitle, timer: 1500, showConfirmButton: false }); }
     catch (e) { Swal.fire(t.registrationPage.alerts.saveFailedTitle, e instanceof Error ? e.message : t.registrationPage.alerts.checkConnection, 'error'); }
@@ -154,6 +178,9 @@ export default function RegistrationPageManager() {
     setLayout((defaults.registration_layout as RegistrationLayout) || 'classic');
     setBaseFields(parseBaseFields(defaults.registration_base_fields));
     setCustomFields(parseCustomFields(defaults.registration_custom_fields));
+    setIdCardEnabled(defaults.id_card_reader_enabled !== '0');
+    setIdCardUrl(defaults.id_card_reader_url || 'http://localhost:40300/api/thaiid/read');
+    setIdCardDownloadUrl(defaults.id_card_download_url || 'https://drive.google.com/file/d/1-xYbNN1GkoB0uh4f6rz-v_zH6p8lrFZh/view?usp=sharing');
     updateSettingsContext(defaults);
   };
 
@@ -258,15 +285,35 @@ export default function RegistrationPageManager() {
                 <p className="text-xs text-slate-400 mt-1">{t.registrationPage.customFields.baseFieldsHint}</p>
               </div>
               <div className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-black/20 overflow-hidden">
-                {BASE_FIELD_KEYS.map((key) => {
+                {orderedBaseKeys.map((key, idx) => {
                   const cfg = baseFields[key];
                   const isName = key === 'fullname';
                   const updateCfg = (patch: Partial<BaseFieldConfig>) =>
                     setBaseFields((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
                   return (
                     <div key={key} className={`p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center transition-opacity ${cfg.enabled ? '' : 'opacity-55'}`}>
-                      <div className="sm:col-span-4 flex items-center justify-between sm:justify-start gap-2">
-                        <span className="text-sm font-bold text-white">{t.registrationPage.customFields.baseFieldNames[key]}</span>
+                      <div className="sm:col-span-4 flex items-center gap-2">
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveBaseField(key, -1)}
+                            className="p-1 rounded-lg bg-white/[0.04] hover:bg-white/10 disabled:opacity-25 text-slate-300"
+                            aria-label="Move up"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === orderedBaseKeys.length - 1}
+                            onClick={() => moveBaseField(key, 1)}
+                            className="p-1 rounded-lg bg-white/[0.04] hover:bg-white/10 disabled:opacity-25 text-slate-300"
+                            aria-label="Move down"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <span className="text-sm font-bold text-white truncate">{t.registrationPage.customFields.baseFieldNames[key]}</span>
                       </div>
                       <div className="sm:col-span-4">
                         <input
@@ -291,6 +338,49 @@ export default function RegistrationPageManager() {
                     </div>
                   );
                 })}
+              </div>
+
+              {/* Thai National ID Smart Card Reader Configuration */}
+              <div className="mt-4 p-4 rounded-2xl bg-cyan-500/10 border border-cyan-400/25 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-white">🪪 {t.registrationPage.customFields.idCardSettings.title}</span>
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-cyan-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={idCardEnabled}
+                      onChange={(e) => setIdCardEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-cyan-400"
+                    />
+                    <span>{t.registrationPage.customFields.idCardSettings.enable}</span>
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-300 block mb-1">
+                      {t.registrationPage.customFields.idCardSettings.readerUrlLabel}
+                    </label>
+                    <input
+                      type="text"
+                      value={idCardUrl}
+                      onChange={(e) => setIdCardUrl(e.target.value)}
+                      placeholder="http://localhost:40300/api/thaiid/read"
+                      className="w-full bg-surface/65 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400/60"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-300 block mb-1">
+                      {t.registrationPage.customFields.idCardSettings.downloadUrlLabel}
+                    </label>
+                    <input
+                      type="url"
+                      value={idCardDownloadUrl}
+                      onChange={(e) => setIdCardDownloadUrl(e.target.value)}
+                      placeholder="https://drive.google.com/..."
+                      className="w-full bg-surface/65 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400/60"
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-300 leading-relaxed">{t.registrationPage.customFields.idCardSettings.readerUrlHint}</p>
               </div>
             </div>
           )}
@@ -439,7 +529,7 @@ export default function RegistrationPageManager() {
             {(() => {
               const previewFields = (
                 <div className="space-y-2">
-                  {BASE_FIELD_KEYS.filter((k) => baseFields[k].enabled).map((k) => {
+                  {orderedBaseKeys.filter((k) => baseFields[k].enabled).map((k) => {
                     const cfg = baseFields[k];
                     const lbl = cfg.label?.trim() || t.registrationPage.customFields.baseFieldNames[k];
                     if (k === 'profile_picture') {

@@ -36,6 +36,7 @@ router.post('/events/:event_id/register', (req, res) => participantController.re
 
 // Public Route (Used by LED Signage)
 router.get('/events/:event_id/stats', (req, res) => participantController.getStats(req, res));
+router.get('/events/:event_id/podium', (req, res) => participantController.getPodium(req, res));
 
 // Public: an attendee finds their own ticket with the ticket code + last 4 digits of their phone (or their email)
 router.post('/tickets/lookup', (req, res) => participantController.lookupTicket(req, res));
@@ -49,6 +50,7 @@ router.post('/participants', staff, (req, res) => participantController.createMa
 router.post('/participants/import', admin, (req, res) => participantController.importBulk(req, res));
 router.get('/participants/:ticket_code', staff, (req, res) => participantController.getByTicketCode(req, res));
 router.put('/participants/:id', staff, (req, res) => participantController.update(req, res));
+router.put('/participants/:id/award-rank', staff, (req, res) => participantController.setAwardRank(req, res));
 router.delete('/participants/:id', admin, (req, res) => participantController.delete(req, res));
 
 // ─────────────────────────────────────────────────

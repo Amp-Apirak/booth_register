@@ -6,6 +6,7 @@ class ParticipantRepository {
    */
   async initTable() {
     await db.query(`ALTER TABLE participants ADD COLUMN IF NOT EXISTS custom_fields JSONB NOT NULL DEFAULT '{}'::jsonb;`);
+    await db.query(`ALTER TABLE participants ADD COLUMN IF NOT EXISTS award_rank SMALLINT;`);
   }
 
   /**
@@ -14,7 +15,7 @@ class ParticipantRepository {
   async getAll() {
     const queryStr = `
       SELECT p.participant_id AS id, p.event_id, p.fullname AS name, p.company, p.position, p.email, p.phone, p.ticket_code, p.registered_at, p.profile_picture, p.attendee_type,
-             p.organization_type_id, p.organization_type_other, p.custom_fields, c.checked_in_at,
+             p.organization_type_id, p.organization_type_other, p.custom_fields, p.award_rank, c.checked_in_at,
              CASE WHEN c.checkin_id IS NOT NULL THEN 'Checked-in' ELSE 'Pending' END AS status
       FROM participants p
       LEFT JOIN checkins c ON p.participant_id = c.participant_id
@@ -43,7 +44,7 @@ class ParticipantRepository {
   async getById(id) {
     const queryStr = `
       SELECT p.participant_id AS id, p.event_id, p.fullname AS name, p.company, p.position, p.email, p.phone, p.ticket_code, p.registered_at, p.profile_picture, p.attendee_type,
-             p.organization_type_id, p.organization_type_other, p.custom_fields, c.checked_in_at,
+             p.organization_type_id, p.organization_type_other, p.custom_fields, p.award_rank, c.checked_in_at,
              CASE WHEN c.checkin_id IS NOT NULL THEN 'Checked-in' ELSE 'Pending' END AS status
       FROM participants p
       LEFT JOIN checkins c ON p.participant_id = c.participant_id
@@ -60,7 +61,7 @@ class ParticipantRepository {
   async getByTicketCode(ticketCode) {
     const queryStr = `
       SELECT p.participant_id AS id, p.event_id, p.fullname AS name, p.company, p.position, p.email, p.phone, p.ticket_code, p.registered_at, p.profile_picture, p.attendee_type,
-             p.organization_type_id, p.organization_type_other, p.custom_fields, c.checked_in_at,
+             p.organization_type_id, p.organization_type_other, p.custom_fields, p.award_rank, c.checked_in_at,
              CASE WHEN c.checkin_id IS NOT NULL THEN 'Checked-in' ELSE 'Pending' END AS status
       FROM participants p
       LEFT JOIN checkins c ON p.participant_id = c.participant_id
@@ -206,6 +207,42 @@ class ParticipantRepository {
 
       await client.query('COMMIT');
       return { imported, skipped };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async getPodium(eventId = 1) {
+    const result = await db.query(
+      `SELECT participant_id AS id, fullname AS name, company, position, profile_picture, award_rank
+       FROM participants
+       WHERE event_id = $1 AND award_rank IN (1, 2, 3)
+       ORDER BY award_rank ASC`,
+      [eventId]
+    );
+    return result.rows;
+  }
+
+  async setAwardRank(id, rank) {
+    const client = await db.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const target = await client.query('SELECT participant_id, event_id FROM participants WHERE participant_id = $1', [id]);
+      if (target.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      const eventId = target.rows[0].event_id;
+      if (rank !== null) {
+        await client.query('UPDATE participants SET award_rank = NULL WHERE event_id = $1 AND award_rank = $2', [eventId, rank]);
+      }
+      await client.query('UPDATE participants SET award_rank = $1, updated_at = NOW() WHERE participant_id = $2', [rank, id]);
+      await client.query('COMMIT');
+      const podium = await this.getPodium(eventId);
+      return { eventId, podium };
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;

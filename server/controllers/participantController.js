@@ -501,6 +501,45 @@ class ParticipantController {
       return res.status(500).json({ success: false, error: 'SERVER_ERROR', message: 'เกิดข้อผิดพลาดภายในระบบ' });
     }
   }
+
+  /**
+   * Public: returns current Podium winners (rank 1, 2, 3) for LED display
+   */
+  async getPodium(req, res) {
+    try {
+      const eventId = Number(req.params.event_id) || 1;
+      const podium = await participantRepository.getPodium(eventId);
+      return res.json({ success: true, data: podium });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: 'SERVER_ERROR', message: err.message });
+    }
+  }
+
+  /**
+   * Staff: assigns or clears award_rank (1, 2, 3, or null) and broadcasts live to LED podium
+   */
+  async setAwardRank(req, res) {
+    try {
+      const { id } = req.params;
+      const raw = req.body?.award_rank;
+      const rank = raw === null || raw === '' || raw === undefined ? null : Number(raw);
+      if (rank !== null && ![1, 2, 3].includes(rank)) {
+        return res.status(400).json({ success: false, error: 'INVALID_RANK', message: 'อันดับต้องเป็น 1, 2, 3 หรือว่าง' });
+      }
+      const result = await participantRepository.setAwardRank(id, rank);
+      if (!result) {
+        return res.status(404).json({ success: false, error: 'PARTICIPANT_NOT_FOUND', message: 'ไม่พบผู้เข้าร่วมงานนี้' });
+      }
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('podium:update', { winners: result.podium, assignedRank: rank });
+        await broadcastParticipants(io, 'update');
+      }
+      return res.json({ success: true, data: result.podium });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: 'SERVER_ERROR', message: err.message });
+    }
+  }
 }
 
 /**

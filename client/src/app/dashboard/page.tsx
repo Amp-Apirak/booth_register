@@ -5,8 +5,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import * as htmlToImage from 'html-to-image';
 import { QRCodeSVG } from 'qrcode.react';
 import Swal from 'sweetalert2';
-import api, { CheckInError, OrganizationType, Participant, formatEventDateRange, formatEventTimeRange, formatEventLocation, parseBaseFields, parseCustomFields } from '@/lib/api';
+import api, { CheckInError, OrganizationType, Participant, formatEventDateRange, formatEventTimeRange, formatEventLocation, parseBaseFields, parseCustomFields, getOrderedBaseFieldKeys, type BaseFieldKey } from '@/lib/api';
 import CustomFieldsInputs from '@/components/CustomFieldsInputs';
+import ThaiIdReaderBanner from '@/components/ThaiIdReaderBanner';
+import type { ThaiIdCardData } from '@/lib/thaiIdReader';
 import { orgKeyColor, orgTypeName, participantOrgKey } from '@/lib/orgTypes';
 import OrganizationTypeField, { OrgChoice, orgChoiceOf } from '@/components/OrganizationTypeField';
 import AnalyticsPanel from '@/components/analytics/AnalyticsPanel';
@@ -263,6 +265,18 @@ function DashboardContent() {
     }
   };
 
+  const handleSetAwardRank = async (p: Participant, rank: 1 | 2 | 3) => {
+    const nextRank = p.award_rank === rank ? null : rank;
+    setParticipants(prev =>
+      prev.map(x => (x.id === p.id ? { ...x, award_rank: nextRank } : nextRank !== null && x.award_rank === nextRank ? { ...x, award_rank: null } : x))
+    );
+    try {
+      await api.setAwardRank(p.id, nextRank);
+    } catch {
+      api.getParticipants().then(setParticipants).catch(() => {});
+    }
+  };
+
   const handleDelete = async (id: number) => {
     if (!confirm(t.dashboard.confirmDelete)) return;
     try {
@@ -441,6 +455,25 @@ function DashboardContent() {
           {t.dashboard.rowActions.checkIn}
         </button>
       )}
+      <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-white/[0.04] border border-white/10" title={t.dashboard.podium.title}>
+        {([1, 2, 3] as const).map((r) => {
+          const active = p.award_rank === r;
+          const activeCls = r === 1 ? 'bg-amber-500 text-white shadow' : r === 2 ? 'bg-slate-300 text-slate-950 shadow' : 'bg-orange-600 text-white shadow';
+          const label = r === 1 ? t.dashboard.podium.rank1 : r === 2 ? t.dashboard.podium.rank2 : t.dashboard.podium.rank3;
+          return (
+            <button
+              key={r}
+              type="button"
+              onClick={() => handleSetAwardRank(p, r)}
+              title={`${t.dashboard.podium.title} · ${label}`}
+              aria-label={`${t.dashboard.podium.title} ${label}`}
+              className={`px-1.5 py-1 rounded-md text-xs font-bold transition-all ${active ? activeCls : 'text-slate-400 hover:text-white hover:bg-white/10 opacity-70 hover:opacity-100'}`}
+            >
+              {r === 1 ? '🥇' : r === 2 ? '🥈' : '🥉'}
+            </button>
+          );
+        })}
+      </div>
       {p.ticket_code && (
         <button
           onClick={() => setQrModalParticipant(p)}
@@ -901,8 +934,8 @@ function DashboardContent() {
 
       {isAddModalOpen && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="glass-panel-glow rounded-3xl p-5 sm:p-8 max-w-2xl w-full border border-indigo-500/30 shadow-2xl space-y-6 relative max-h-[90dvh] overflow-y-auto">
-            <div className="flex items-center justify-between sticky top-0 bg-surface-2/90 backdrop-blur pb-4 z-10 border-b border-white/5 -mt-2 pt-2">
+          <div className="glass-panel-glow no-scrollbar rounded-3xl p-5 sm:p-8 max-w-4xl w-full border border-indigo-500/30 shadow-2xl space-y-5 relative max-h-[92dvh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-white/10">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-cyan-400">
                   <UserPlus className="w-6 h-6" />
@@ -918,6 +951,23 @@ function DashboardContent() {
             </div>
 
             <form onSubmit={handleAddSubmit} className="space-y-5 text-sm">
+              <ThaiIdReaderBanner
+                compact
+                onRead={(idData: ThaiIdCardData) => {
+                  setNewAttendee((prev) => ({
+                    ...prev,
+                    name: idData.fullname || prev.name,
+                    profile_picture: idData.photo || prev.profile_picture,
+                    custom_fields: {
+                      ...prev.custom_fields,
+                      ...(idData.id_card_no ? { id_card_no: idData.id_card_no } : {}),
+                      ...(idData.birth_date ? { birth_date: idData.birth_date } : {}),
+                      ...(idData.gender ? { gender: idData.gender } : {}),
+                      ...(idData.id_card_address ? { id_card_address: idData.id_card_address } : {}),
+                    },
+                  }));
+                }}
+              />
               {/* Profile & Type */}
               <div className="flex flex-col sm:flex-row items-center gap-6 mb-6">
                 <div className="relative flex flex-col items-center w-full sm:w-1/3">
@@ -968,75 +1018,130 @@ function DashboardContent() {
                 </div>
               </div>
 
-              <div>
-                <label htmlFor="add-name" className="block font-semibold text-slate-300 mb-1">{t.dashboard.form.name} *</label>
-                <input
-                  id="add-name"
-                  type="text"
-                  required
-                  value={newAttendee.name}
-                  onChange={(e) => setNewAttendee({ ...newAttendee, name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                  placeholder={t.dashboard.form.namePlaceholder}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="add-company" className="block font-semibold text-slate-300 mb-1">{t.dashboard.form.company} *</label>
-                <input
-                  id="add-company"
-                  type="text"
-                  required
-                  value={newAttendee.company}
-                  onChange={(e) => setNewAttendee({ ...newAttendee, company: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                  placeholder={t.dashboard.form.companyPlaceholder}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="add-position" className="block font-semibold text-slate-300 mb-1">{t.dashboard.form.position}</label>
-                <input
-                  id="add-position"
-                  type="text"
-                  value={newAttendee.position}
-                  onChange={(e) => setNewAttendee({ ...newAttendee, position: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                  placeholder={t.dashboard.form.positionPlaceholder}
-                />
-              </div>
-
-              <OrganizationTypeField
-                idPrefix="add-org"
-                types={orgTypes}
-                choice={newOrg.choice}
-                other={newOrg.other}
-                onChange={(choice, other) => setNewOrg({ choice, other })}
-              />
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="add-email" className="block font-semibold text-slate-300 mb-1">{t.dashboard.form.email}</label>
-                  <input
-                  id="add-email"
-                    type="email"
-                    value={newAttendee.email}
-                    onChange={(e) => setNewAttendee({ ...newAttendee, email: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                    placeholder="mail@corp.com"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="add-phone" className="block font-semibold text-slate-300 mb-1">{t.dashboard.form.phone}</label>
-                  <input
-                  id="add-phone"
-                    type="tel"
-                    value={newAttendee.phone}
-                    onChange={(e) => setNewAttendee({ ...newAttendee, phone: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                    placeholder="08x-xxx-xxxx"
-                  />
-                </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {getOrderedBaseFieldKeys(baseFields)
+                  .filter((k) => k !== 'profile_picture')
+                  .map((k: BaseFieldKey) => {
+                    const cfg = baseFields[k];
+                    if (k === 'fullname') {
+                      return (
+                        <div key={k}>
+                          <label htmlFor="add-name" className="block font-semibold text-slate-300 mb-1">
+                            {cfg.label?.trim() || t.dashboard.form.name} *
+                          </label>
+                          <input
+                            id="add-name"
+                            type="text"
+                            required
+                            value={newAttendee.name}
+                            onChange={(e) => setNewAttendee({ ...newAttendee, name: e.target.value })}
+                            className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                            placeholder={t.dashboard.form.namePlaceholder}
+                          />
+                        </div>
+                      );
+                    }
+                    if (!cfg.enabled) return null;
+                    if (k === 'company') {
+                      return (
+                        <div key={k}>
+                          <label htmlFor="add-company" className="block font-semibold text-slate-300 mb-1">
+                            {cfg.label?.trim() || t.dashboard.form.company}{cfg.required ? ' *' : ''}
+                          </label>
+                          <input
+                            id="add-company"
+                            type="text"
+                            required={cfg.required}
+                            value={newAttendee.company}
+                            onChange={(e) => setNewAttendee({ ...newAttendee, company: e.target.value })}
+                            className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                            placeholder={t.dashboard.form.companyPlaceholder}
+                          />
+                        </div>
+                      );
+                    }
+                    if (k === 'position') {
+                      return (
+                        <div key={k}>
+                          <label htmlFor="add-position" className="block font-semibold text-slate-300 mb-1">
+                            {cfg.label?.trim() || t.dashboard.form.position}{cfg.required ? ' *' : ''}
+                          </label>
+                          <input
+                            id="add-position"
+                            type="text"
+                            required={cfg.required}
+                            value={newAttendee.position}
+                            onChange={(e) => setNewAttendee({ ...newAttendee, position: e.target.value })}
+                            className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                            placeholder={t.dashboard.form.positionPlaceholder}
+                          />
+                        </div>
+                      );
+                    }
+                    if (k === 'organization_type') {
+                      return (
+                        <div key={k}>
+                          <OrganizationTypeField
+                            idPrefix="add-org"
+                            types={orgTypes}
+                            choice={newOrg.choice}
+                            other={newOrg.other}
+                            onChange={(choice, other) => setNewOrg({ choice, other })}
+                          />
+                        </div>
+                      );
+                    }
+                    if (k === 'email') {
+                      return (
+                        <div key={k}>
+                          <label htmlFor="add-email" className="block font-semibold text-slate-300 mb-1">
+                            {cfg.label?.trim() || t.dashboard.form.email}{cfg.required ? ' *' : ''}
+                          </label>
+                          <input
+                            id="add-email"
+                            type="email"
+                            required={cfg.required}
+                            value={newAttendee.email}
+                            onChange={(e) => setNewAttendee({ ...newAttendee, email: e.target.value })}
+                            className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                            placeholder="mail@corp.com"
+                          />
+                        </div>
+                      );
+                    }
+                    if (k === 'phone') {
+                      return (
+                        <div key={k}>
+                          <label htmlFor="add-phone" className="block font-semibold text-slate-300 mb-1">
+                            {cfg.label?.trim() || t.dashboard.form.phone}{cfg.required ? ' *' : ''}
+                          </label>
+                          <input
+                            id="add-phone"
+                            type="tel"
+                            required={cfg.required}
+                            value={newAttendee.phone}
+                            onChange={(e) => setNewAttendee({ ...newAttendee, phone: e.target.value })}
+                            className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                            placeholder="08x-xxx-xxxx"
+                          />
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={k} className={k === 'id_card_address' ? 'md:col-span-2' : ''}>
+                        <label className="block font-semibold text-slate-300 mb-1">
+                          {cfg.label?.trim() || t.registrationPage.customFields.baseFieldNames[k]}{cfg.required ? ' *' : ''}
+                        </label>
+                        <input
+                          type="text"
+                          required={cfg.required}
+                          value={String(newAttendee.custom_fields[k] || '')}
+                          onChange={(e) => setNewAttendee({ ...newAttendee, custom_fields: { ...newAttendee.custom_fields, [k]: e.target.value } })}
+                          className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    );
+                  })}
               </div>
 
               {customFields.length > 0 && (
@@ -1073,8 +1178,8 @@ function DashboardContent() {
       {/* ── Edit Attendee Modal ── */}
       {isEditModalOpen && editingAttendee && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="glass-panel-glow rounded-3xl p-5 sm:p-8 max-w-2xl w-full border border-indigo-500/30 shadow-2xl space-y-6 relative max-h-[90dvh] overflow-y-auto">
-            <div className="flex items-center justify-between sticky top-0 bg-surface-2/90 backdrop-blur pb-4 z-10 border-b border-white/5 -mt-2 pt-2">
+          <div className="glass-panel-glow no-scrollbar rounded-3xl p-5 sm:p-8 max-w-4xl w-full border border-indigo-500/30 shadow-2xl space-y-5 relative max-h-[92dvh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-white/10">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-cyan-400">
                   <Edit3 className="w-6 h-6" />
@@ -1090,6 +1195,27 @@ function DashboardContent() {
             </div>
 
             <form onSubmit={handleEditSubmit} className="space-y-5 text-sm">
+              <ThaiIdReaderBanner
+                compact
+                onRead={(idData: ThaiIdCardData) => {
+                  setEditingAttendee((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          name: idData.fullname || prev.name,
+                          profile_picture: idData.photo || prev.profile_picture,
+                          custom_fields: {
+                            ...(prev.custom_fields || {}),
+                            ...(idData.id_card_no ? { id_card_no: idData.id_card_no } : {}),
+                            ...(idData.birth_date ? { birth_date: idData.birth_date } : {}),
+                            ...(idData.gender ? { gender: idData.gender } : {}),
+                            ...(idData.id_card_address ? { id_card_address: idData.id_card_address } : {}),
+                          },
+                        }
+                      : prev
+                  );
+                }}
+              />
               {/* Profile & Type */}
               <div className="flex flex-col sm:flex-row items-center gap-6 mb-6">
                 <div className="relative flex flex-col items-center w-full sm:w-1/3">
@@ -1140,82 +1266,134 @@ function DashboardContent() {
                 </div>
               </div>
 
-              <div>
-                <label htmlFor="edit-name" className="block font-semibold text-slate-300 mb-1">{baseFields.fullname.label || t.dashboard.form.name} *</label>
-                <input
-                  id="edit-name"
-                  type="text"
-                  required
-                  value={editingAttendee.name}
-                  onChange={(e) => setEditingAttendee({ ...editingAttendee, name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-
-              {(baseFields.company.enabled || Boolean(editingAttendee.company)) && (
-                <div>
-                  <label htmlFor="edit-company" className="block font-semibold text-slate-300 mb-1">{baseFields.company.label || t.dashboard.form.company}{baseFields.company.required ? ' *' : ''}</label>
-                  <input
-                    id="edit-company"
-                    type="text"
-                    required={baseFields.company.enabled && baseFields.company.required}
-                    value={editingAttendee.company}
-                    onChange={(e) => setEditingAttendee({ ...editingAttendee, company: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-              )}
-
-              {(baseFields.position.enabled || Boolean(editingAttendee.position)) && (
-                <div>
-                  <label htmlFor="edit-position" className="block font-semibold text-slate-300 mb-1">{baseFields.position.label || t.dashboard.form.position}</label>
-                  <input
-                    id="edit-position"
-                    type="text"
-                    value={editingAttendee.position}
-                    onChange={(e) => setEditingAttendee({ ...editingAttendee, position: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-              )}
-
-              {(baseFields.organization_type.enabled || editOrg.choice !== null) && (
-                <OrganizationTypeField
-                  idPrefix="edit-org"
-                  types={orgTypes}
-                  choice={editOrg.choice}
-                  other={editOrg.other}
-                  onChange={(choice, other) => setEditOrg({ choice, other })}
-                />
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {(baseFields.email.enabled || Boolean(editingAttendee.email)) && (
-                  <div>
-                    <label htmlFor="edit-email" className="block font-semibold text-slate-300 mb-1">{baseFields.email.label || t.dashboard.form.email}</label>
-                    <input
-                      id="edit-email"
-                      type="email"
-                      value={editingAttendee.email || ''}
-                      onChange={(e) => setEditingAttendee({ ...editingAttendee, email: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                      placeholder="mail@corp.com"
-                    />
-                  </div>
-                )}
-                {(baseFields.phone.enabled || Boolean(editingAttendee.phone)) && (
-                  <div>
-                    <label htmlFor="edit-phone" className="block font-semibold text-slate-300 mb-1">{baseFields.phone.label || t.dashboard.form.phone}</label>
-                    <input
-                      id="edit-phone"
-                      type="tel"
-                      value={editingAttendee.phone || ''}
-                      onChange={(e) => setEditingAttendee({ ...editingAttendee, phone: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
-                      placeholder="08x-xxx-xxxx"
-                    />
-                  </div>
-                )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {getOrderedBaseFieldKeys(baseFields)
+                  .filter((k) => k !== 'profile_picture')
+                  .map((k: BaseFieldKey) => {
+                    const cfg = baseFields[k];
+                    if (k === 'fullname') {
+                      return (
+                        <div key={k}>
+                          <label htmlFor="edit-name" className="block font-semibold text-slate-300 mb-1">
+                            {cfg.label?.trim() || t.dashboard.form.name} *
+                          </label>
+                          <input
+                            id="edit-name"
+                            type="text"
+                            required
+                            value={editingAttendee.name}
+                            onChange={(e) => setEditingAttendee({ ...editingAttendee, name: e.target.value })}
+                            className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+                      );
+                    }
+                    if (k === 'company') {
+                      if (!cfg.enabled && !editingAttendee.company) return null;
+                      return (
+                        <div key={k}>
+                          <label htmlFor="edit-company" className="block font-semibold text-slate-300 mb-1">
+                            {cfg.label?.trim() || t.dashboard.form.company}{cfg.required ? ' *' : ''}
+                          </label>
+                          <input
+                            id="edit-company"
+                            type="text"
+                            required={cfg.enabled && cfg.required}
+                            value={editingAttendee.company}
+                            onChange={(e) => setEditingAttendee({ ...editingAttendee, company: e.target.value })}
+                            className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+                      );
+                    }
+                    if (k === 'position') {
+                      if (!cfg.enabled && !editingAttendee.position) return null;
+                      return (
+                        <div key={k}>
+                          <label htmlFor="edit-position" className="block font-semibold text-slate-300 mb-1">
+                            {cfg.label?.trim() || t.dashboard.form.position}
+                          </label>
+                          <input
+                            id="edit-position"
+                            type="text"
+                            value={editingAttendee.position}
+                            onChange={(e) => setEditingAttendee({ ...editingAttendee, position: e.target.value })}
+                            className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+                      );
+                    }
+                    if (k === 'organization_type') {
+                      if (!cfg.enabled && editOrg.choice === null) return null;
+                      return (
+                        <div key={k}>
+                          <OrganizationTypeField
+                            idPrefix="edit-org"
+                            types={orgTypes}
+                            choice={editOrg.choice}
+                            other={editOrg.other}
+                            onChange={(choice, other) => setEditOrg({ choice, other })}
+                          />
+                        </div>
+                      );
+                    }
+                    if (k === 'email') {
+                      if (!cfg.enabled && !editingAttendee.email) return null;
+                      return (
+                        <div key={k}>
+                          <label htmlFor="edit-email" className="block font-semibold text-slate-300 mb-1">
+                            {cfg.label?.trim() || t.dashboard.form.email}
+                          </label>
+                          <input
+                            id="edit-email"
+                            type="email"
+                            value={editingAttendee.email || ''}
+                            onChange={(e) => setEditingAttendee({ ...editingAttendee, email: e.target.value })}
+                            className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                            placeholder="mail@corp.com"
+                          />
+                        </div>
+                      );
+                    }
+                    if (k === 'phone') {
+                      if (!cfg.enabled && !editingAttendee.phone) return null;
+                      return (
+                        <div key={k}>
+                          <label htmlFor="edit-phone" className="block font-semibold text-slate-300 mb-1">
+                            {cfg.label?.trim() || t.dashboard.form.phone}
+                          </label>
+                          <input
+                            id="edit-phone"
+                            type="tel"
+                            value={editingAttendee.phone || ''}
+                            onChange={(e) => setEditingAttendee({ ...editingAttendee, phone: e.target.value })}
+                            className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                            placeholder="08x-xxx-xxxx"
+                          />
+                        </div>
+                      );
+                    }
+                    const currentVal = String(editingAttendee.custom_fields?.[k] || '');
+                    if (!cfg.enabled && !currentVal) return null;
+                    return (
+                      <div key={k} className={k === 'id_card_address' ? 'md:col-span-2' : ''}>
+                        <label className="block font-semibold text-slate-300 mb-1">
+                          {cfg.label?.trim() || t.registrationPage.customFields.baseFieldNames[k]}
+                        </label>
+                        <input
+                          type="text"
+                          value={currentVal}
+                          onChange={(e) =>
+                            setEditingAttendee({
+                              ...editingAttendee,
+                              custom_fields: { ...(editingAttendee.custom_fields || {}), [k]: e.target.value },
+                            })
+                          }
+                          className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/10 rounded-xl text-white focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    );
+                  })}
               </div>
 
               {customFields.length > 0 && (

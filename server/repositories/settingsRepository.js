@@ -39,6 +39,10 @@ const DEFAULT_SETTINGS = {
   registration_layout: 'classic',
   registration_base_fields: '{}',
   registration_custom_fields: '[]',
+  // Thai National ID Smart Card Reader
+  id_card_reader_enabled: '1',
+  id_card_reader_url: 'http://localhost:40300/api/thaiid/read',
+  id_card_download_url: 'https://drive.google.com/file/d/1-xYbNN1GkoB0uh4f6rz-v_zH6p8lrFZh/view?usp=sharing',
 };
 
 // The settings each Settings tab edits (and resets)
@@ -52,6 +56,7 @@ const SETTINGS_GROUPS = {
   registration: [
     'registration_hero_image', 'registration_brochure_image', 'registration_intro', 'registration_objectives', 'registration_terms',
     'registration_layout', 'registration_base_fields', 'registration_custom_fields',
+    'id_card_reader_enabled', 'id_card_reader_url', 'id_card_download_url',
   ],
 };
 

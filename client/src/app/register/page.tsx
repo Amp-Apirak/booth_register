@@ -7,9 +7,11 @@ import * as htmlToImage from 'html-to-image';
 import Swal from 'sweetalert2';
 import Cropper from 'react-easy-crop';
 import getCroppedImg from '@/lib/cropImage';
-import api, { formatEventDateRange, formatEventTimeRange, formatEventLocation, parseBaseFields, parseCustomFields, type CustomFieldDef } from '@/lib/api';
+import api, { formatEventDateRange, formatEventTimeRange, formatEventLocation, getOrderedBaseFieldKeys, parseBaseFields, parseCustomFields, type BaseFieldKey, type CustomFieldDef } from '@/lib/api';
 import { getThemePalette, type RegistrationLayout } from '@/lib/eventTheme';
 import OrganizationTypeField, { OrgChoice } from '@/components/OrganizationTypeField';
+import ThaiIdReaderBanner from '@/components/ThaiIdReaderBanner';
+import type { ThaiIdCardData } from '@/lib/thaiIdReader';
 import type { OrganizationType } from '@/lib/api';
 import { useSettings } from '@/contexts/SettingsContext';
 import { usePreferences, useT } from '@/contexts/PreferencesContext';
@@ -176,6 +178,20 @@ function RegisterPageContent() {
         confirmButtonColor: '#6366f1'
       });
       return;
+    }
+
+    for (const key of ['id_card_no', 'birth_date', 'gender', 'id_card_address'] as const) {
+      if (baseFields[key].enabled && baseFields[key].required && !String(customValues[key] || '').trim()) {
+        const label = baseFields[key].label?.trim() || t.registrationPage.customFields.baseFieldNames[key];
+        Swal.fire({
+          title: t.register.alerts.incompleteTitle,
+          text: `${t.register.alerts.incompleteText} (${label})`,
+          icon: 'warning',
+          confirmButtonText: t.register.alerts.ok,
+          confirmButtonColor: '#6366f1',
+        });
+        return;
+      }
     }
 
     for (const field of customFields) {
@@ -647,171 +663,148 @@ function RegisterPageContent() {
           </div>
         )}
         <div className={`space-y-4 ${layout === 'wizard' && wizardStep === 2 ? 'hidden' : ''}`}>
-          {/* Profile Picture Upload */}
-          {baseFields.profile_picture.enabled && (
-          <div className="flex flex-col items-center justify-center mb-6">
-            <div className="relative group cursor-pointer w-full max-w-[200px]" onClick={() => document.getElementById('profile_upload')?.click()}>
-              <div className="w-full aspect-square rounded-2xl overflow-hidden border-2 border-dashed border-indigo-500/50 bg-indigo-950/30 flex flex-col items-center justify-center text-indigo-400 group-hover:border-cyan-400 group-hover:text-cyan-400 transition-all shadow-lg">
-                {form.profile_picture ? (
-                  <img src={form.profile_picture} alt="Profile" className="w-full h-full object-cover" />
-                ) : (
-                  <>
-                    <Camera className="w-8 h-8 mb-1 opacity-60" />
-                    <span className="text-[10px] font-semibold opacity-80">{baseFields.profile_picture.label?.trim() || t.register.form.takePhoto}{baseFields.profile_picture.required ? ' *' : ''}</span>
-                  </>
-                )}
-              </div>
-              {form.profile_picture && (
-                <div className="absolute inset-0 bg-black/40 rounded-2xl opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all">
-                  <Camera className="w-6 h-6 text-white" />
+          {/* Thai National ID Smart Card Reader */}
+          <ThaiIdReaderBanner
+            onRead={(idData: ThaiIdCardData) => {
+              setForm((prev) => ({
+                ...prev,
+                fullname: idData.fullname || prev.fullname,
+                profile_picture: idData.photo || prev.profile_picture,
+              }));
+              setCustomValues((prev) => ({
+                ...prev,
+                ...(idData.id_card_no ? { id_card_no: idData.id_card_no } : {}),
+                ...(idData.birth_date ? { birth_date: idData.birth_date } : {}),
+                ...(idData.gender ? { gender: idData.gender } : {}),
+                ...(idData.id_card_address ? { id_card_address: idData.id_card_address } : {}),
+              }));
+            }}
+          />
+
+          {getOrderedBaseFieldKeys(baseFields).map((key: BaseFieldKey) => {
+            if (key === 'profile_picture') {
+              if (!baseFields.profile_picture.enabled) return null;
+              return (
+                <div key={key} className="flex flex-col items-center justify-center mb-6">
+                  <div className="relative group cursor-pointer w-full max-w-[200px]" onClick={() => document.getElementById('profile_upload')?.click()}>
+                    <div className="w-full aspect-square rounded-2xl overflow-hidden border-2 border-dashed border-indigo-500/50 bg-indigo-950/30 flex flex-col items-center justify-center text-indigo-400 group-hover:border-cyan-400 group-hover:text-cyan-400 transition-all shadow-lg">
+                      {form.profile_picture ? (
+                        <img src={form.profile_picture} alt="Profile" className="w-full h-full object-cover" />
+                      ) : (
+                        <>
+                          <Camera className="w-8 h-8 mb-1 opacity-60" />
+                          <span className="text-[10px] font-semibold opacity-80">{baseFields.profile_picture.label?.trim() || t.register.form.takePhoto}{baseFields.profile_picture.required ? ' *' : ''}</span>
+                        </>
+                      )}
+                    </div>
+                    {form.profile_picture && (
+                      <div className="absolute inset-0 bg-black/40 rounded-2xl opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all">
+                        <Camera className="w-6 h-6 text-white" />
+                      </div>
+                    )}
+                  </div>
+                  <input id="profile_upload" type="file" accept="image/*" capture="user" className="hidden" onChange={handleImageUpload} />
+                  <p className="text-[11px] text-slate-400 mt-3 text-center">{t.register.form.photoHint}</p>
                 </div>
-              )}
-            </div>
-            <input 
-              id="profile_upload"
-              type="file" 
-              accept="image/*" 
-              capture="user"
-              className="hidden" 
-              onChange={handleImageUpload} 
-            />
-            <p className="text-[11px] text-slate-400 mt-3 text-center">
-              {t.register.form.photoHint}
-            </p>
-          </div>
-          )}
-
-          {/* Fullname */}
-          <div>
-            <label className="block text-sm font-semibold text-slate-300 mb-1.5">
-              {baseFields.fullname.label?.trim() || t.register.form.fullName} <span className="text-rose-400">*</span>
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                <User className="w-4 h-4" />
-              </div>
-              <input
-                type="text"
-                required
-                value={form.fullname}
-                maxLength={150}
-                onChange={(e) => setForm({ ...form, fullname: e.target.value })}
-                className="w-full pl-10 pr-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all"
-                placeholder={t.register.form.fullNamePlaceholder}
-              />
-            </div>
-          </div>
-
-          {/* Company */}
-          {baseFields.company.enabled && (
-          <div>
-            <label className="block text-sm font-semibold text-slate-300 mb-1.5">
-              {baseFields.company.label?.trim() || t.register.form.company} {baseFields.company.required && <span className="text-rose-400">*</span>}
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                <Building className="w-4 h-4" />
-              </div>
-              <input
-                type="text"
-                required={baseFields.company.required}
-                value={form.company}
-                maxLength={150}
-                onChange={(e) => setForm({ ...form, company: e.target.value })}
-                className="w-full pl-10 pr-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all"
-                placeholder={t.register.form.companyPlaceholder}
-              />
-            </div>
-          </div>
-          )}
-
-          {/* Position */}
-          {baseFields.position.enabled && (
-          <div>
-            <label className="block text-sm font-semibold text-slate-300 mb-1.5">
-              {baseFields.position.label?.trim() || t.register.form.position} {baseFields.position.required && <span className="text-rose-400">*</span>}
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                <Briefcase className="w-4 h-4" />
-              </div>
-              <input
-                type="text"
-                required={baseFields.position.required}
-                value={form.position}
-                maxLength={100}
-                onChange={(e) => setForm({ ...form, position: e.target.value })}
-                className="w-full pl-10 pr-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all"
-                placeholder={t.register.form.positionPlaceholder}
-              />
-            </div>
-          </div>
-          )}
-
-          {/* Organization type */}
-          {baseFields.organization_type.enabled && (
-          <div id="register-org-type">
-            <OrganizationTypeField
-              variant="form"
-              required={baseFields.organization_type.required}
-              idPrefix="register-org"
-              types={orgTypes}
-              choice={orgChoice}
-              other={orgOther}
-              error={orgError}
-              onChange={(choice, other) => { setOrgChoice(choice); setOrgOther(other); setOrgError(''); }}
-            />
-          </div>
-          )}
-
-          {/* Email & Phone Grid */}
-          {(baseFields.email.enabled || baseFields.phone.enabled) && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {baseFields.email.enabled && (
-            <div>
-              <label className="block text-sm font-semibold text-slate-300 mb-1.5">
-                {baseFields.email.label?.trim() || t.register.form.email} {baseFields.email.required && <span className="text-rose-400">*</span>}
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <Mail className="w-4 h-4" />
+              );
+            }
+            if (key === 'fullname') {
+              return (
+                <div key={key}>
+                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">
+                    {baseFields.fullname.label?.trim() || t.register.form.fullName} <span className="text-rose-400">*</span>
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400"><User className="w-4 h-4" /></div>
+                    <input type="text" required value={form.fullname} maxLength={150} onChange={(e) => setForm({ ...form, fullname: e.target.value })} className="w-full pl-10 pr-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all" placeholder={t.register.form.fullNamePlaceholder} />
+                  </div>
                 </div>
+              );
+            }
+            if (key === 'company') {
+              if (!baseFields.company.enabled) return null;
+              return (
+                <div key={key}>
+                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">
+                    {baseFields.company.label?.trim() || t.register.form.company} {baseFields.company.required && <span className="text-rose-400">*</span>}
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400"><Building className="w-4 h-4" /></div>
+                    <input type="text" required={baseFields.company.required} value={form.company} maxLength={150} onChange={(e) => setForm({ ...form, company: e.target.value })} className="w-full pl-10 pr-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all" placeholder={t.register.form.companyPlaceholder} />
+                  </div>
+                </div>
+              );
+            }
+            if (key === 'position') {
+              if (!baseFields.position.enabled) return null;
+              return (
+                <div key={key}>
+                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">
+                    {baseFields.position.label?.trim() || t.register.form.position} {baseFields.position.required && <span className="text-rose-400">*</span>}
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400"><Briefcase className="w-4 h-4" /></div>
+                    <input type="text" required={baseFields.position.required} value={form.position} maxLength={100} onChange={(e) => setForm({ ...form, position: e.target.value })} className="w-full pl-10 pr-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all" placeholder={t.register.form.positionPlaceholder} />
+                  </div>
+                </div>
+              );
+            }
+            if (key === 'organization_type') {
+              if (!baseFields.organization_type.enabled) return null;
+              return (
+                <div key={key} id="register-org-type">
+                  <OrganizationTypeField variant="form" required={baseFields.organization_type.required} idPrefix="register-org" types={orgTypes} choice={orgChoice} other={orgOther} error={orgError} onChange={(choice, other) => { setOrgChoice(choice); setOrgOther(other); setOrgError(''); }} />
+                </div>
+              );
+            }
+            if (key === 'email') {
+              if (!baseFields.email.enabled) return null;
+              return (
+                <div key={key}>
+                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">
+                    {baseFields.email.label?.trim() || t.register.form.email} {baseFields.email.required && <span className="text-rose-400">*</span>}
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400"><Mail className="w-4 h-4" /></div>
+                    <input type="email" required={baseFields.email.required} value={form.email} maxLength={255} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full pl-10 pr-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all" placeholder="contact@company.com" />
+                  </div>
+                </div>
+              );
+            }
+            if (key === 'phone') {
+              if (!baseFields.phone.enabled) return null;
+              return (
+                <div key={key}>
+                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">
+                    {baseFields.phone.label?.trim() || t.register.form.phone} {baseFields.phone.required && <span className="text-rose-400">*</span>}
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400"><Phone className="w-4 h-4" /></div>
+                    <input type="tel" required={baseFields.phone.required} value={form.phone} maxLength={50} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full pl-10 pr-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all" placeholder="08x-xxx-xxxx" />
+                  </div>
+                </div>
+              );
+            }
+            // Thai ID card base fields
+            if (!baseFields[key].enabled) return null;
+            const placeholders: Record<string, string> = { id_card_no: 'x-xxxx-xxxxx-xx-x', birth_date: 'DD/MM/YYYY', gender: 'ชาย / หญิง', id_card_address: t.registrationPage.customFields.baseFieldNames.id_card_address };
+            return (
+              <div key={key}>
+                <label className="block text-sm font-semibold text-slate-300 mb-1.5">
+                  {baseFields[key].label?.trim() || t.registrationPage.customFields.baseFieldNames[key]} {baseFields[key].required && <span className="text-rose-400">*</span>}
+                </label>
                 <input
-                  type="email"
-                  required={baseFields.email.required}
-                  value={form.email}
-                  maxLength={255}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  className="w-full pl-10 pr-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all"
-                  placeholder="contact@company.com"
+                  type="text"
+                  required={baseFields[key].required}
+                  maxLength={key === 'id_card_address' ? 300 : 30}
+                  value={String(customValues[key] || '')}
+                  onChange={(e) => setCustomValues((prev) => ({ ...prev, [key]: e.target.value }))}
+                  className="w-full px-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 text-white placeholder-slate-500 text-sm"
+                  placeholder={placeholders[key] || ''}
                 />
               </div>
-            </div>
-            )}
-
-            {baseFields.phone.enabled && (
-            <div>
-              <label className="block text-sm font-semibold text-slate-300 mb-1.5">
-                {baseFields.phone.label?.trim() || t.register.form.phone} {baseFields.phone.required && <span className="text-rose-400">*</span>}
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <Phone className="w-4 h-4" />
-                </div>
-                <input
-                  type="tel"
-                  required={baseFields.phone.required}
-                  value={form.phone}
-                  maxLength={50}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  className="w-full pl-10 pr-4 py-3 bg-white/[0.03] border border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-white placeholder-slate-500 text-sm transition-all"
-                  placeholder="08x-xxx-xxxx"
-                />
-              </div>
-            </div>
-            )}
-          </div>
-          )}
+            );
+          })}
         </div>
 
         {/* Dynamic Custom Fields from Settings */}
