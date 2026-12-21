@@ -1,6 +1,6 @@
 # การตั้งค่าระบบ (Configuration Reference)
 
-ปรับปรุง: 2026-12-19 · ใช้คู่กับ [runbook.md](runbook.md)
+ปรับปรุง: 2026-12-21 · ใช้คู่กับ [runbook.md](runbook.md)
 
 ระบบมีการตั้งค่า 3 ชั้น
 

@@ -1,6 +1,6 @@
 # HANDOFF — ส่งต่องานพัฒนา
 
-ปรับปรุง: 2026-12-19 · branch `Dev` · repo https://github.com/Amp-Apirak/booth_register
+ปรับปรุง: 2026-12-21 · branch `Dev` · repo https://github.com/Amp-Apirak/booth_register
 
 > เอกสารนี้สำหรับนักพัฒนาที่มารับงานต่อ อ่านจบแล้วควรรู้ว่าระบบอยู่ตรงไหน ต้องทำอะไรต่อ และไปดูรายละเอียดที่ไหน · (คู่มือสาธิตระบบให้ผู้บริหารเดิมอยู่ที่ [handoff_guide.md](handoff_guide.md))
 
@@ -37,7 +37,7 @@ WebSocket events ที่ใช้จริง: `overview:update`, `participant
 
 **ใช้งานได้:** ลงทะเบียน + PDPA consent + ประเภทองค์กร (บังคับ), ตั๋ว QR, สแกนเช็คอิน (กล้อง/เครื่องยิง), Dashboard CRUD + คอลัมน์ประเภทองค์กร + นำเข้า/ส่งออก Excel, แท็บรายงานและกราฟ (กรองไขว้, ช่วงวันเวลา) + รายงาน A4, ตั้งค่างาน, กำหนดการ + Excel, ประเภทองค์กร, ของรางวัล + ลำดับ + Excel, จอ LED 4 หน้า (URL แยก), สุ่มรางวัล + หน้าประกาศผู้โชคดี, Footer + `/privacy`, หน้าแรก Event Experience, 2 ภาษา (ไทย/อังกฤษ) + 2 ธีม (มืด/สว่าง) ทุกหน้า, รองรับทุกขนาดจอ 360–1920 px (มือถือ/แท็บเล็ต/คอมพิวเตอร์/จอ LED), สำรองข้อมูล (Excel ทุกหมวด) และรีเซ็ตกลับค่าเริ่มต้นทีละหมวด/ทั้งระบบ, CI
 
-**งานรอบล่าสุด (2026-12-19)** — Theme & Visuals Customizer (15 ชุดสี Preset, 14 การ์ดหน้าแรกพร้อม 4 รูปทรง 3D ขยับได้, 10 พื้นหลัง, 8 Footer, ตัดพื้นหลังโลโก้, Favicon ตามโลโก้), ฟอร์มลงทะเบียนแบบกำหนดเอง (เลย์เอาต์ 4 แบบ, เปิด/ปิดฟิลด์พื้นฐาน, ฟิลด์เสริม + แก้ไขได้ใน `/dashboard`), บัญชีหลักป้องกันการลบ (`admin` / `User`) + เปลี่ยนรหัสผ่าน + จัดการบัญชีใน `/settings?tab=backup`, Lucky Draw 15 วินาที + Fullscreen, และเพิ่มความเร็ว Production (Static Pre-render ทุกหน้า, เสิร์ฟรูป Settings แบบ cached URL + WebP compression + gzip) · ก่อนหน้า (2026-09-26 รอบ 3) — สำรองและรีเซ็ต (Playwright 46 · Jest 127 · unit 24) ([ADR-0017](adr/0017-backup-and-reset.md)) · รอบ 2 วันเดียวกัน — จอ LED อัปเดตทันที, สิทธิ์ Admin/Staff, ค้นหาตั๋วสาธารณะ, เทสต์ครบ ([ADR-0015](adr/0015-roles-and-access.md), [ADR-0016](adr/0016-live-updates-and-network-access.md)) · รายการเต็มใน [CHANGELOG.md](../CHANGELOG.md), เหตุผลใน [decision.md](decision.md) (ADR 0012–0014), ผลตรวจใน [qa.md](qa.md)
+**งานรอบล่าสุด (2026-12-21)** — แท่นรับรางวัล 1-2-3 แบบเรียลไทม์บนจอ LED (`/signage?screen=podium`, WebSocket `awards:update`), ระบบดึงข้อมูลบัตรประชาชนไทยผ่าน Local HTTP/JSON Reader (`thaiIdReader.ts`, `ThaiIdReaderBanner.tsx`) พร้อมคู่มือติดตั้ง 5 ขั้นตอนและภาพประกอบใน Popup, และการจัดลำดับฟิลด์พื้นฐาน (`↑` / `↓`) ที่ซิงค์กันทุกหน้าฟอร์ม (`/register`, `/dashboard`, Live Preview) · ก่อนหน้า (2026-12-19) — Theme & Visuals Customizer (15 ชุดสี Preset, 14 การ์ดหน้าแรกพร้อม 4 รูปทรง 3D ขยับได้, 10 พื้นหลัง, 8 Footer, ตัดพื้นหลังโลโก้, Favicon ตามโลโก้), ฟอร์มลงทะเบียนแบบกำหนดเอง, บัญชีหลักป้องกันการลบ (`admin` / `User`), Lucky Draw 15 วินาที + Fullscreen, และเพิ่มความเร็ว Production · ก่อนหน้า (2026-09-26 รอบ 3) — สำรองและรีเซ็ต (Playwright 46 · Jest 127 · unit 24) ([ADR-0017](adr/0017-backup-and-reset.md)) · รายการเต็มใน [CHANGELOG.md](../CHANGELOG.md), เหตุผลใน [decision.md](decision.md) (ADR 0012–0014), ผลตรวจใน [qa.md](qa.md)
 
 > **Deploy รอบนี้:** production ต้อง restart server หนึ่งครั้งหลังอัปเดตโค้ด เพื่อสร้างตาราง `organization_types` (ไม่ต้องรัน SQL เอง) · ผู้ลงทะเบียนเดิมจะเป็น "ไม่ระบุ" จนกว่าเจ้าหน้าที่เลือกให้
 
@@ -45,7 +45,7 @@ WebSocket events ที่ใช้จริง: `overview:update`, `participant
 
 | # | งาน | ทำไมสำคัญ | ที่เกี่ยวข้อง |
 |---|---|---|---|
-| 1 | Deploy รอบ 2026-09-25 + 2026-09-26 ขึ้น event-bbk.com (restart server ครั้งเดียว) | ประเภทองค์กร, สิทธิ์, ค้นหาตั๋ว, อีเมลตั๋วที่ถูกต้อง, ปิดช่องข้อมูลรั่ว, สำรองและรีเซ็ต | `deploy/k8s/deploy.sh`, [deploy/README.md](../deploy/README.md) |
+| 1 | Deploy โค้ดล่าสุดขึ้น `event-bbk.com` (`./deploy/k8s/deploy.sh`) เมื่อมีการอัปเดตฟีเจอร์ใหม่ | อัปเดต production บน k3s (`srv1530414`) | `deploy/k8s/deploy.sh`, [deploy/README.md](../deploy/README.md) |
 | 2 | บัญชีเจ้าหน้าที่บน production: ใครต้องตั้งค่าได้ให้เป็น **Admin** ที่เหลือเป็น **Staff** | Staff เข้าหน้าตั้งค่า ลบ นำเข้าไม่ได้แล้ว | [configuration.md](configuration.md) §5 |
 | 3 | เปิด branch protection `main` ให้ต้องผ่าน CI (CI เขียวแล้วรอบนี้) | กันโค้ดที่ทดสอบไม่ผ่านเข้า main | GitHub Settings |
 | 4 | ทดสอบด้วยมือบนอุปกรณ์จริง: มือถือ iPhone/Android, แท็บเล็ต, ทีวีจอ LED, เครื่องพิมพ์ A4 | Playwright ครอบคลุมเบราว์เซอร์ Chrome แล้ว | [qa.md](qa.md) §4 |
