@@ -187,21 +187,38 @@ export default function ThaiIdReaderBanner({ onRead, compact = false }: ThaiIdRe
               </div>
             )}
 
-            {/* 3 Clean Numbered Steps */}
-            <div className="grid sm:grid-cols-3 gap-4">
-              {[
-                { num: 1, title: copy.guideStep1Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep1Desc },
-                { num: 2, title: copy.guideStep2Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep2Desc },
-                { num: 3, title: copy.guideStep3Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep3Desc },
-              ].map((step) => (
-                <div key={step.num} className="rounded-2xl bg-white/[0.03] border border-white/10 p-5 sm:p-6 space-y-3">
-                  <div className="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-500 to-indigo-600 text-white font-black text-base flex items-center justify-center shadow-md">
-                    {step.num}
+            {/* Step-by-step installation guide (4 steps grid + step 5 ready banner) */}
+            <div className="space-y-4">
+              <div className="grid sm:grid-cols-2 gap-4">
+                {[
+                  { num: 1, title: copy.guideStep1Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep1Desc },
+                  { num: 2, title: copy.guideStep2Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep2Desc },
+                  { num: 3, title: copy.guideStep3Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep3Desc },
+                  { num: 4, title: copy.guideStep4Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep4Desc },
+                ].map((step) => (
+                  <div key={step.num} className="rounded-2xl bg-white/[0.03] border border-white/10 p-5 sm:p-6 space-y-2.5">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-500 to-indigo-600 text-white font-black text-sm flex items-center justify-center shadow-md shrink-0">
+                        {step.num}
+                      </div>
+                      <div className="text-base sm:text-lg font-extrabold text-white leading-snug">{step.title}</div>
+                    </div>
+                    <p className="text-sm sm:text-base text-slate-300 leading-relaxed">{step.desc}</p>
                   </div>
-                  <div className="text-base sm:text-lg font-extrabold text-white leading-snug">{step.title}</div>
-                  <p className="text-sm sm:text-base text-slate-300 leading-relaxed">{step.desc}</p>
+                ))}
+              </div>
+
+              <div className="rounded-2xl bg-gradient-to-r from-cyan-500/10 to-indigo-500/10 border border-cyan-400/25 p-5 sm:p-6 flex items-start gap-4">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-500 to-cyan-600 text-white font-black text-sm flex items-center justify-center shadow-md shrink-0 mt-0.5">
+                  5
                 </div>
-              ))}
+                <div className="space-y-1">
+                  <div className="text-base sm:text-lg font-extrabold text-white leading-snug">
+                    {copy.guideStep5Title.replace(/^\d+\.\s*/, '')}
+                  </div>
+                  <p className="text-sm sm:text-base text-slate-200 leading-relaxed">{copy.guideStep5Desc}</p>
+                </div>
+              </div>
             </div>
 
             {/* Subtle Compatibility Note */}
