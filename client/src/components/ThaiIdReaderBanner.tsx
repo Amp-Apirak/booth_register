@@ -22,6 +22,7 @@ export default function ThaiIdReaderBanner({ onRead, compact = false }: ThaiIdRe
   const [guideOpen, setGuideOpen] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testStatus, setTestStatus] = useState<'idle' | 'ok' | 'fail'>('idle');
+  const [zoomImage, setZoomImage] = useState<string | null>(null);
 
   if (settings.id_card_reader_enabled === '0') return null;
 
@@ -187,23 +188,33 @@ export default function ThaiIdReaderBanner({ onRead, compact = false }: ThaiIdRe
               </div>
             )}
 
-            {/* Step-by-step installation guide (4 steps grid + step 5 ready banner) */}
+            {/* Step-by-step installation guide (4 steps with screenshots + step 5 ready banner) */}
             <div className="space-y-4">
               <div className="grid sm:grid-cols-2 gap-4">
                 {[
-                  { num: 1, title: copy.guideStep1Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep1Desc },
-                  { num: 2, title: copy.guideStep2Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep2Desc },
-                  { num: 3, title: copy.guideStep3Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep3Desc },
-                  { num: 4, title: copy.guideStep4Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep4Desc },
+                  { num: 1, title: copy.guideStep1Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep1Desc, img: '/images/thaiid-guide/step1-download.png' },
+                  { num: 2, title: copy.guideStep2Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep2Desc, img: '/images/thaiid-guide/step2-extract-menu.jpg' },
+                  { num: 3, title: copy.guideStep3Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep3Desc, img: '/images/thaiid-guide/step3-extract-confirm.png' },
+                  { num: 4, title: copy.guideStep4Title.replace(/^\d+\.\s*/, ''), desc: copy.guideStep4Desc, img: '/images/thaiid-guide/step4-run-tray.jpg' },
                 ].map((step) => (
-                  <div key={step.num} className="rounded-2xl bg-white/[0.03] border border-white/10 p-5 sm:p-6 space-y-2.5">
+                  <div key={step.num} className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 sm:p-5 flex flex-col gap-3">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-500 to-indigo-600 text-white font-black text-sm flex items-center justify-center shadow-md shrink-0">
                         {step.num}
                       </div>
-                      <div className="text-base sm:text-lg font-extrabold text-white leading-snug">{step.title}</div>
+                      <div className="text-base font-extrabold text-white leading-snug">{step.title}</div>
                     </div>
-                    <p className="text-sm sm:text-base text-slate-300 leading-relaxed">{step.desc}</p>
+                    <p className="text-sm text-slate-300 leading-relaxed">{step.desc}</p>
+                    <button
+                      type="button"
+                      onClick={() => setZoomImage(step.img)}
+                      className="mt-auto group relative rounded-xl overflow-hidden border border-white/15 bg-black/30 aspect-[16/10] w-full cursor-zoom-in"
+                    >
+                      <img src={step.img} alt={step.title} className="w-full h-full object-contain group-hover:scale-[1.02] transition-transform" />
+                      <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/70 text-[11px] font-semibold text-white/90">
+                        คลิกเพื่อขยายภาพ
+                      </span>
+                    </button>
                   </div>
                 ))}
               </div>
@@ -227,6 +238,28 @@ export default function ThaiIdReaderBanner({ onRead, compact = false }: ThaiIdRe
               <span>{copy.guideOtherSw}</span>
             </div>
           </div>
+        </div>
+      )}
+
+      {zoomImage && (
+        <div
+          className="fixed inset-0 z-[130] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setZoomImage(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setZoomImage(null)}
+            className="absolute top-4 right-4 p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
+            aria-label={t.common.close}
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <img
+            src={zoomImage}
+            alt="Installation step preview"
+            className="max-w-full max-h-[90dvh] rounded-2xl border border-white/20 shadow-2xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
     </>
