@@ -54,13 +54,47 @@ const pickStrFromObjects = (objects: Record<string, unknown>[], keys: string[]):
   return '';
 };
 
+const toBuddhistYear = (year: number): number => (year > 0 && year < 2400 ? year + 543 : year);
+
 const formatBirthDate = (raw: string): string => {
-  if (!raw) return '';
-  const compact = raw.replace(/\D/g, '');
-  if (compact.length === 8) {
-    return `${compact.slice(6, 8)}/${compact.slice(4, 6)}/${compact.slice(0, 4)}`;
+  const s = raw.trim();
+  if (!s) return '';
+
+  // DD/MM/YYYY or DD-MM-YYYY (e.g. 05/04/2535 or 05-04-1992)
+  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmy) {
+    const day = dmy[1].padStart(2, '0');
+    const month = dmy[2].padStart(2, '0');
+    const year = toBuddhistYear(Number(dmy[3]));
+    return `${day}/${month}/${year}`;
   }
-  return raw;
+
+  // YYYY-MM-DD or YYYY/MM/DD (e.g. 1992-04-05 or 2535-04-05)
+  const ymd = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (ymd) {
+    const year = toBuddhistYear(Number(ymd[1]));
+    const month = ymd[2].padStart(2, '0');
+    const day = ymd[3].padStart(2, '0');
+    return `${day}/${month}/${year}`;
+  }
+
+  // 8 compact digits: either DDMMYYYY (e.g. 05042535) or YYYYMMDD (e.g. 25350405 / 19920405)
+  const compact = s.replace(/\D/g, '');
+  if (compact.length === 8) {
+    const first4 = Number(compact.slice(0, 4));
+    const last4 = Number(compact.slice(4, 8));
+    const first2 = Number(compact.slice(0, 2));
+    const mid2 = Number(compact.slice(2, 4));
+    // Prefer DDMMYYYY when last 4 digits are a plausible year (1900-2699) and DD/MM are valid
+    if (last4 >= 1900 && last4 <= 2699 && first2 >= 1 && first2 <= 31 && mid2 >= 1 && mid2 <= 12) {
+      return `${compact.slice(0, 2)}/${compact.slice(2, 4)}/${toBuddhistYear(last4)}`;
+    }
+    if (first4 >= 1900 && first4 <= 2699) {
+      return `${compact.slice(6, 8)}/${compact.slice(4, 6)}/${toBuddhistYear(first4)}`;
+    }
+  }
+
+  return s;
 };
 
 const normalizeGender = (raw: string): string => {
@@ -82,16 +116,27 @@ const normalizePhoto = (raw: string, readerUrl?: string): string => {
     return s;
   }
   if (s.startsWith('http://') || s.startsWith('https://')) return s;
-  if (s.startsWith('/') && readerUrl) {
+  // Relative URL path (never confuse JPEG base64 `/9j/...` with a URL path)
+  if (s.startsWith('/') && !s.startsWith('/9j/') && s.length < 300 && readerUrl) {
     try {
       return `${new URL(readerUrl).origin}${s}`;
     } catch {
       return s;
     }
   }
-  const b64 = s.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+  const b64 = s
+    .replace(/^data:[^;]+;base64,/i, '')
+    .replace(/\s+/g, '')
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
   if (!b64 || b64.length < 32) return '';
-  const mime = b64.startsWith('iVBORw0KGgo') ? 'image/png' : 'image/jpeg';
+  const mime = b64.startsWith('iVBORw0KGgo')
+    ? 'image/png'
+    : b64.startsWith('Qk')
+    ? 'image/bmp'
+    : b64.startsWith('R0lGOD')
+    ? 'image/gif'
+    : 'image/jpeg';
   return `data:${mime};base64,${b64}`;
 };
 
